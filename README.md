@@ -359,3 +359,15 @@ core techniques.
 - **Timing.** Every report now ends with a Timing section — total scan
   seconds at the chosen effort — so the speed-vs-depth tradeoff of the
   effort bar is visible live-to-live.
+
+### v7.2 UI refinements
+
+- **Tools card is now a compact 4-column tile grid** (4×3 for the 11 tools)
+  — icon, label and switch per tile, ⓘ guide tucked in the corner —
+  roughly half the height of the old tall list.
+- **Settings sections start unopened.** All seven cards are collapsed by
+  default; tap any header to expand it (chevron rotates, ~0.2s) and tap
+  again to close. Every toggle/field inside works exactly as before and
+  still persists to the config file.
+- **Minimal, fast motion:** 120–200ms transitions on tiles, switches,
+  chevrons and card expansion only; `prefers-reduced-motion` disables them.

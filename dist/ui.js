@@ -132,6 +132,30 @@ const HTML = `<!doctype html>
   .row .rsub{font-size:12.5px;color:var(--on-surface-variant);margin-top:2px;line-height:1.45}
   .row .rsp{margin-left:auto}
   .row.attention{background:var(--warn-container);border-radius:16px;padding-left:10px;padding-right:10px}
+  /* Tools: compact 4-column tile grid (4 x rows) instead of a tall list */
+  .toolgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  .toolgrid .row{flex-direction:column;align-items:center;justify-content:flex-start;gap:7px;margin:0;
+    padding:12px 4px 10px;border:1px solid color-mix(in srgb,var(--outline-variant) 55%,transparent);border-top:1px solid color-mix(in srgb,var(--outline-variant) 55%,transparent);
+    border-radius:18px;background:var(--surface-container-high);position:relative;
+    transition:background-color .16s ease,border-color .16s ease,transform .12s ease}
+  .toolgrid .row:active{transform:scale(.97)}
+  .toolgrid .ric{width:38px;height:38px;border-radius:12px}
+  .toolgrid .rtitle{font-size:12px;font-weight:600;line-height:1.2;text-align:center}
+  .toolgrid .rsp{margin:auto 0 0}
+  .toolgrid .guide-btn{position:absolute;top:3px;right:3px;width:30px;height:30px;padding:0}
+  @media (max-width:360px){
+    .toolgrid .switch{width:44px;height:28px}
+    .toolgrid .switch .knob{width:14px;height:14px;left:4px}
+    .toolgrid .switch.on .knob{left:calc(100% - 24px);width:20px;height:20px}
+  }
+  /* Settings: cards start unopened; tap a header to expand (fast, minimal) */
+  .set-head{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .set-head:focus-visible{outline:2px solid var(--primary);outline-offset:2px;border-radius:8px}
+  .set-chev{margin-left:auto;display:flex;color:var(--on-surface-variant);transition:transform .18s ease}
+  .card.open .set-chev{transform:rotate(180deg)}
+  .set-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .2s ease-out}
+  .card.open .set-body{grid-template-rows:1fr}
+  .set-inner{overflow:hidden;min-height:0}
 
   /* M3 switch */
   .switch{width:52px;height:32px;border-radius:16px;border:2px solid var(--outline);background:transparent;
@@ -333,6 +357,7 @@ const HTML = `<!doctype html>
 
     <div class="card">
       <h2><span class="hic">${svg("tune")}</span> Tools</h2>
+      <div class="toolgrid">
       <div class="row first">
         <span class="ric">${svg("language")}</span>
         <div><div class="rtitle">WHOIS + IP info</div></div>
@@ -387,6 +412,7 @@ const HTML = `<!doctype html>
         <span class="ric">${svg("bug_report")}</span>
         <div><div class="rtitle">Reverse engineering</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="reverse" aria-label="Guide: Reverse engineering">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolReverse" role="switch" aria-checked="true" aria-label="Reverse engineering"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
       </div>
     </div>
 
@@ -1181,6 +1207,34 @@ document.addEventListener("pointerdown", function(e){
 });
 
 /* init */
+/* Settings cards start unopened — tap a header to expand/collapse; toggles inside still work as usual. */
+document.querySelectorAll("#view-settings .card").forEach(function(card){
+  var head = card.querySelector("h2");
+  if (!head) return;
+  var body = document.createElement("div");
+  body.className = "set-body";
+  var inner = document.createElement("div");
+  inner.className = "set-inner";
+  while (head.nextSibling) inner.appendChild(head.nextSibling);
+  body.appendChild(inner);
+  card.appendChild(body);
+  var chev = document.createElement("span");
+  chev.className = "set-chev";
+  chev.innerHTML = icon("expand_more", "ic sm");
+  head.appendChild(chev);
+  head.classList.add("set-head");
+  head.setAttribute("tabindex", "0");
+  head.setAttribute("role", "button");
+  head.setAttribute("aria-expanded", "false");
+  function toggleSetCard(){
+    var open = card.classList.toggle("open");
+    head.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  head.addEventListener("click", toggleSetCard);
+  head.addEventListener("keydown", function(e){
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleSetCard(); }
+  });
+});
 applySettingsUI();
 loadSettings();
 </script>
