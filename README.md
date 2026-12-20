@@ -14,7 +14,7 @@ LabScope is built on a simple principle: powerful security research tooling must
 
 ## 📱 Mobile (Android)
 
-**[⬇️ Download LabScope Mobile APK](apk/LabScope-mobile-v16.4-arm64.apk)** — tap to install, full scanner on your phone.
+**[⬇️ Download LabScope Mobile APK](apk/LabScope-mobile-v16.4.1-arm64.apk)** — tap to install, full scanner on your phone.
 
 The APK runs the **complete LabScope engine on-device** (embedded Node.js 22.9
 via nodejs-mobile) with the full web UI — scanner, AI analyst, 13 tools,

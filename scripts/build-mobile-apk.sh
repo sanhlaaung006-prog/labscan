@@ -103,6 +103,7 @@ z = zipfile.ZipFile("app-unsigned.apk", "a", zipfile.ZIP_DEFLATED)
 z.write("dexout/classes.dex", "classes.dex")
 z.write("shim/libnative.so", "lib/arm64-v8a/libnative.so")
 z.write("nodejs-mobile-arm64-v8a/libnode.so", "lib/arm64-v8a/libnode.so")
+z.write(ROOT + "/android/ndk-libs/arm64-v8a/libc++_shared.so", "lib/arm64-v8a/libc++_shared.so")
 z.close()
 PY
 
