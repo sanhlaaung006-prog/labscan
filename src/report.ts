@@ -19,6 +19,8 @@ const CYAN = "\x1b[36m";
 
 export class Report {
   header = "";
+  /** Plain-language summary sentences ("In plain words"), built by the scanner. */
+  summary: string[] = [];
   findings: Finding[] = [];
 
   add(sev: Sev, section: string, title: string, detail = ""): void {
@@ -35,15 +37,25 @@ export class Report {
     return c;
   }
 
-  toText(color = false): string {
-    const out: string[] = [];
-    if (this.header) out.push(this.header, "");
+  private grouped(): { order: string[]; by: Map<string, Finding[]> } {
     const order: string[] = [];
     const by = new Map<string, Finding[]>();
     for (const f of this.findings) {
       if (!by.has(f.section)) { by.set(f.section, []); order.push(f.section); }
       by.get(f.section)!.push(f);
     }
+    return { order, by };
+  }
+
+  toText(color = false): string {
+    const out: string[] = [];
+    if (this.header) out.push(this.header, "");
+    if (this.summary.length) {
+      out.push(color ? `${BOLD}== In plain words ==${RESET}` : "== In plain words ==");
+      for (const s of this.summary) out.push(`- ${s}`);
+      out.push("");
+    }
+    const { order, by } = this.grouped();
     for (const s of order) {
       out.push(color ? `${BOLD}${CYAN}== ${s} ==${RESET}` : `== ${s} ==`);
       for (const f of by.get(s)!) {
@@ -60,19 +72,19 @@ export class Report {
   }
 
   toJSON(meta: Record<string, string | number | boolean>): string {
-    return JSON.stringify({ meta, counts: this.counts(), findings: this.findings }, null, 2);
+    return JSON.stringify({ meta, summary: this.summary, counts: this.counts(), findings: this.findings }, null, 2);
   }
 
   toMarkdown(meta: Record<string, string | number | boolean>): string {
     const lines: string[] = ["# LabScope report", ""];
     for (const [k, v] of Object.entries(meta)) lines.push(`- **${k}**: ${v}`);
     lines.push("");
-    const order: string[] = [];
-    const by = new Map<string, Finding[]>();
-    for (const f of this.findings) {
-      if (!by.has(f.section)) { by.set(f.section, []); order.push(f.section); }
-      by.get(f.section)!.push(f);
+    if (this.summary.length) {
+      lines.push("## In plain words", "");
+      for (const s of this.summary) lines.push(`- ${s}`);
+      lines.push("");
     }
+    const { order, by } = this.grouped();
     for (const s of order) {
       lines.push(`## ${s}`, "");
       for (const f of by.get(s)!) {

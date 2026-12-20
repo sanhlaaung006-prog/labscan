@@ -84,3 +84,20 @@ npm install      # typescript + @types/node (dev only)
 npm run build    # -> dist/
 node dist/labscan.js <target>
 ```
+
+## Web UI (clean interface)
+
+```
+node dist/labscan.js --ui          # → http://127.0.0.1:8790
+node dist/labscan.js --ui=8080     # custom port
+```
+
+Open the address in a browser: paste a URL/domain/IP into the input bar,
+pick the effort beside it — **Lite** (fast recon, results in plain words),
+**Medium** (deeper recon + full port scan), **Max** (recon + vulnerability
+tests + brute force; tick the authorised box first). Watch the scan step/
+step, then copy the report or download it as `.md` / `.json`.
+
+Effort names: `1`/`lite` = Lite · `2`/`medium` = Medium · `3`/`max` = Max
+(e.g. `--effort max`). Every report starts with an "In plain words" summary
+so Lite output is readable without security jargon.
