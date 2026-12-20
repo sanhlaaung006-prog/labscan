@@ -1,0 +1,18 @@
+{
+  "name": "labscan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "LabScope — authorised lab/CTF security auditor (TypeScript, zero runtime deps)",
+  "type": "commonjs",
+  "main": "dist/labscan.js",
+  "bin": { "labscan": "dist/labscan.js" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/labscan.js",
+    "start": "node dist/labscan.js"
+  },
+  "engines": { "node": ">=18" },
+  "devDependencies": {
+    "@types/node": "^20.11.0",
+    "typescript": "^5.3.0"
+  }
+}

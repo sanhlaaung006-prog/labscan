@@ -1,0 +1,86 @@
+# LabScope (TypeScript)
+
+Authorised lab/CTF security auditor for a **website, domain, or IP** you own
+or are authorised to test. Paste a target, pick an effort level, get a
+colour-coded report: DNS records, WHOIS, open ports + banners, HTTP security
+headers, cookies, TLS certificate audit — and at effort 3, gated brute-force
+phases (subdomains, paths, lab login credentials).
+
+Zero runtime dependencies — Node.js built-ins only (DNS, TCP, TLS, fetch).
+Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
+
+## Run it on your phone (Termux)
+
+```bash
+pkg install nodejs git
+git clone https://github.com/sanhlaaung006-prog/labscan.git
+cd labscan
+node dist/labscan.js <target> --effort 2
+```
+
+(The compiled `dist/` is committed, so no build step is needed on the phone.
+To rebuild from source anywhere: `npm install && npm run build`.)
+
+## Usage
+
+```
+labscan <website|domain|IP> [options]
+  --effort 1|2|3      1 quick · 2 standard · 3 deep (+ brute phases)   [default 2]
+  --authorised        confirm permission (required for brute phases)
+  --brute-login       also try default/lab credentials on the login form
+  --creds <file>      user:pass per line for --brute-login
+  --login-url <url>   login form URL (default <target>/login)
+  --user-field <name> / --pass-field <name>
+  --json <file>       also write a JSON report
+  --md <file>         also write a Markdown report
+  --timeout <ms>      per-connection timeout [900]
+```
+
+Examples:
+
+```bash
+node dist/labscan.js example.com --effort 1
+node dist/labscan.js https://lab.local:8443 --effort 2 --json report.json
+node dist/labscan.js ctf.local --effort 3 --authorised --brute-login --creds creds.txt
+```
+
+## Effort levels
+
+| Phase | L1 | L2 | L3 |
+|---|---|---|---|
+| DNS (A/AAAA/CNAME/MX/NS/TXT/PTR) | ✓ | ✓ | ✓ |
+| WHOIS + IP geo | ✓ | ✓ | ✓ |
+| Port scan (24 → ~90 ports, banners) | ✓ | ✓ | ✓ |
+| HTTP status, server banner, plain-HTTP check | ✓ | ✓ | ✓ |
+| Security headers (HSTS/CSP/XFO/XCTO/RP/PP) | ✓ | ✓ | ✓ |
+| Cookie flags (Secure/HttpOnly/SameSite) | ✓ | ✓ | ✓ |
+| TLS protocol/cipher/cert/SAN/expiry audit | ✓ | ✓ | ✓ |
+| HTTP methods (OPTIONS/TRACE) | | ✓ | ✓ |
+| Tech fingerprinting | | ✓ | ✓ |
+| Exposure probes (`.git/HEAD`, `.env`) | | ✓ | ✓ |
+| Subdomain brute force (143 words) | | | ✓ |
+| Path brute force (195 paths, soft-404 aware) | | | ✓ |
+| Login brute force (bounded + throttled) | | | ✓ with `--brute-login` |
+
+## Ethics gates (by design)
+
+- Brute-force phases run **only** at effort 3 **with `--authorised`**.
+  Without it, the tool prints exactly what it skipped and why.
+- Login brute force additionally requires `--brute-login`, is capped at
+  120 attempts, throttled (250 ms), and stops at the first success.
+- Every report header records the target, date, effort, and authorisation
+  state. Only test systems you own or have permission to test.
+
+## Output
+
+Human-readable coloured report on stdout (progress on stderr), plus optional
+JSON/Markdown files. Findings are tagged `[PASS] [WARN] [FAIL] [INFO]` with a
+counted summary.
+
+## Develop
+
+```bash
+npm install      # typescript + @types/node (dev only)
+npm run build    # -> dist/
+node dist/labscan.js <target>
+```
