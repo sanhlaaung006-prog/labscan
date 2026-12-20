@@ -85,7 +85,10 @@ export interface ScanOptions {
   serviceExposure?: boolean; // tool toggle: datastore/service exposure probes; default true
   certIntel?: boolean; // tool toggle: certificate validity + SAN recon; default true
   tlsDeep?: boolean; // tool toggle: TLS protocol matrix (1.0/1.1/1.2/1.3); default true
-  autoHack?: string; // autonomous hacker mode: focused | aggressive | full (human picks mode+tools, run is autonomous)
+  autoHack?: string; // autonomous hacker mode: focused | aggressive | full (human picks mode, Tools card picks tools)
+  ports?: number[]; // custom port-scan list (blank/omitted = built-in top ports)
+  userAgent?: string; // custom User-Agent for scan requests
+  requestDelayMs?: number; // politeness gap between requests (0 = full speed)
   hackerMode?: boolean; // full hacker mode: replay every found credential/result everywhere + strike all surfaces (time-boxed, authorised only)
 }
 
@@ -296,6 +299,8 @@ function reportReAnalysis(r: Report, a: ReAnalysis): void {
 
 export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) => void): Promise<number> {
   const scanStartedAt = Date.now();
+  if (opts.requestDelayMs !== undefined) netx.setRequestGap(opts.requestDelayMs);
+  if (opts.userAgent) netx.setUserAgent(opts.userAgent);
   const target = parseTarget(opts.target);
   r.header =
     `LabScope — authorised lab/CTF security audit\n` +
@@ -420,7 +425,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   step(`port scan (${ip})`);
   // Continuous effort: extra ports scale in smoothly between effort 1 and 2.
   const extraCount = Math.round(Math.min(1, Math.max(0, opts.effort - 1)) * netx.EXTRA_PORTS.length);
-  const portList = [...new Set([...(attackPlan?.ports ?? []), ...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)])];
+  const portList = opts.ports && opts.ports.length
+    ? [...new Set(opts.ports)]
+    : [...new Set([...(attackPlan?.ports ?? []), ...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)])];
   facts.checkedPorts = portList.length;
   const open = await netx.scanPorts(ip, portList, opts.timeoutMs, 64);
   facts.openPorts = open;

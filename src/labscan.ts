@@ -53,6 +53,9 @@ interface Args {
   serviceExposure: boolean;
   certIntel: boolean;
   tlsDeep: boolean;
+  ua?: string;
+  delayMs?: number;
+  ports?: string;
   exposureProbes: boolean;
   smartProbes: boolean;
   activeProbes: boolean;
@@ -215,6 +218,9 @@ function parseArgs(argv: string[]): Args {
       case "--no-serviceexposure": a.serviceExposure = false; break;
       case "--no-certintel": a.certIntel = false; break;
       case "--no-tlsdeep": a.tlsDeep = false; break;
+      case "--ua": a.ua = next(); break;
+      case "--delay": a.delayMs = parseInt(next() || "0", 10); break;
+      case "--ports": a.ports = next(); break;
       case "--no-webexploit": a.webexploit = false; break;
       case "--no-apitest": a.apitest = false; break;
       case "--no-secrethunter": a.secretHunter = false; break;
@@ -377,6 +383,9 @@ async function main(): Promise<void> {
     errorHandling: args.errorHandling, openRedirect: args.openRedirect, hostInjection: args.hostInjection,
     dirListing: args.dirListing, wellKnown: args.wellKnown, emailSec: args.emailSec,
     dnsSecurity: args.dnsSecurity, serviceExposure: args.serviceExposure, certIntel: args.certIntel, tlsDeep: args.tlsDeep,
+    userAgent: args.ua || undefined,
+    requestDelayMs: Number.isNaN(args.delayMs) ? undefined : args.delayMs,
+    ports: args.ports ? args.ports.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !Number.isNaN(n) && n > 0 && n < 65536) : undefined,
     whois: args.whois,
     tls: args.tls,
     deepHttp: args.deepHttp,

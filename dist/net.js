@@ -9,6 +9,10 @@ exports.setProxy = setProxy;
 exports.getProxyUrl = getProxyUrl;
 exports.maskedProxyUrl = maskedProxyUrl;
 exports.connectViaProxy = connectViaProxy;
+exports.setRequestGap = setRequestGap;
+exports.requestGap = requestGap;
+exports.setUserAgent = setUserAgent;
+exports.userAgent = userAgent;
 exports.proxyFetch = proxyFetch;
 exports.setDohUrl = setDohUrl;
 exports.dohResolve = dohResolve;
@@ -275,7 +279,30 @@ async function connectViaProxy(host, port) {
  * HTTP CONNECT + TLS) so the HTTP traffic also exits via the proxy. Only
  * string bodies are needed by LabScope callers, so that is what is handled.
  */
+// Politeness gap + User-Agent policy (settings-driven; applied to every request).
+let minRequestGapMs = 0;
+let lastRequestAt = 0;
+let defaultUserAgent = "LabScope/16 (research scanner; authorised testing only)";
+function setRequestGap(ms) {
+    minRequestGapMs = Math.max(0, Math.min(5000, Math.round(ms) || 0));
+}
+function requestGap() { return minRequestGapMs; }
+function setUserAgent(ua) {
+    const v = String(ua || "").trim().slice(0, 200);
+    defaultUserAgent = v || "LabScope/16 (research scanner; authorised testing only)";
+}
+function userAgent() { return defaultUserAgent; }
 async function proxyFetch(input, init = {}) {
+    if (minRequestGapMs > 0) {
+        const wait = lastRequestAt + minRequestGapMs - Date.now();
+        if (wait > 0)
+            await new Promise((r) => setTimeout(r, wait));
+        lastRequestAt = Date.now();
+    }
+    const headers = new Headers((init.headers ?? {}));
+    if (!headers.has("user-agent"))
+        headers.set("user-agent", defaultUserAgent);
+    init = { ...init, headers };
     if (!currentProxy)
         return fetch(input, init);
     let url = input instanceof URL ? input : new URL(String(input));

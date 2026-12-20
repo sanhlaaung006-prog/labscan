@@ -5,6 +5,35 @@
 
 ---
 
+## 2026-12-20 — v16.3: terms redesign, AutoHack simplified, settings expansion, scope guard
+
+### What changed (this task)
+1. **Terms dialog** — smooth rounded design (32px dialog, 20px inset text panel, fade+scale
+   entrance), ONE pill button "I agree →" (arrow = the accept action). Decline path removed.
+2. **AutoHack card simplified** — per-run tool chips REMOVED. Mode-only (Off/Focused/
+   Aggressive/Full). The **Tools card switches are the single source of truth** for every
+   scan AND every autonomous hack (payload `hackTools` + applyHack toolArr mapping deleted).
+   **Critical bug fixed:** the client-side DEFAULTS/sanitize never knew the v16.2 keys, so
+   tool toggles didn't persist/reload — all 27 tool keys + interface keys now round-trip.
+3. **New settings:** custom User-Agent (`userAgent`), request-delay politeness slider
+   (`requestDelayMs` 0–500ms), custom scan ports (`scanPorts`), scope allowlist
+   (`scanScope`, enforced server-side in /scan AND client-side pre-check), completion
+   notification (`notifyDone`, Web Notifications), text size (small/normal/large),
+   auto-download format (md/json/both), Danger-zone "Clear app data". CLI: `--ua`,
+   `--delay`, `--ports`. net.ts gained `setRequestGap/setUserAgent` applied to EVERY
+   request via proxyFetch.
+4. New tests: test_config.js (sanitize + gap timing + UA header) → **388/388**.
+5. Verified: served script node --check clean + stub boot OK (caught a template-cooking
+   regex bug (`\n` cooked to a literal newline) — remember: escapes inside the ui.ts HTML
+   template must be DOUBLE-escaped).
+
+### What remains in context
+- UI :8790 running this build. Tests 388/388.
+- Template-literal escape rule (permanent): in the ui.ts HTML template write `\\n` / `\\/`
+  for JS regex/string escapes, or use HTML entities / Unicode chars instead.
+- Scope guard reads cfg.scanScope (Settings saved to labscan.config.json); CLI does not
+  enforce scope (UI-only guard).
+
 ## 2026-12-20 — v16.2: toolchain expansion + interface customisation + first-run terms
 
 ### What changed (this task)

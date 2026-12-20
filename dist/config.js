@@ -68,6 +68,13 @@ exports.DEFAULT_CONFIG = {
     defaultHackMode: "off",
     autoDownloadReport: false,
     termsAgreed: false,
+    userAgent: "",
+    requestDelayMs: 0,
+    scanPorts: "",
+    scanScope: "",
+    notifyDone: false,
+    textScale: "normal",
+    autoDownloadFormat: "md",
 };
 function configPath() {
     return process.env.LABSCAN_CONFIG || (0, node_path_1.join)(process.cwd(), "labscan.config.json");
@@ -113,7 +120,7 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.rememberTarget = r.rememberTarget;
     for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed",
         "techFingerprint", "headerQuality", "mixedContent", "errorHandling", "openRedirect", "hostInjection", "dirListing", "wellKnown", "emailSec", "dnsSecurity", "serviceExposure", "certIntel", "tlsDeep",
-        "amoledBlack", "reduceMotion", "headerAutoCollapse", "toolsDefaultOpen", "autoDownloadReport", "termsAgreed"]) {
+        "amoledBlack", "reduceMotion", "headerAutoCollapse", "toolsDefaultOpen", "autoDownloadReport", "termsAgreed", "notifyDone"]) {
         if (typeof r[k] === "boolean")
             out[k] = r[k];
     }
@@ -141,6 +148,19 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
     if (!Number.isNaN(lma))
         out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
+    if (typeof r.userAgent === "string")
+        out.userAgent = r.userAgent.trim().slice(0, 200);
+    const gap = parseInt(String(r.requestDelayMs ?? ""), 10);
+    if (!Number.isNaN(gap))
+        out.requestDelayMs = Math.min(5000, Math.max(0, gap));
+    if (typeof r.scanPorts === "string")
+        out.scanPorts = r.scanPorts.trim().slice(0, 300);
+    if (typeof r.scanScope === "string")
+        out.scanScope = r.scanScope.trim().slice(0, 500);
+    if (r.textScale === "small" || r.textScale === "normal" || r.textScale === "large")
+        out.textScale = r.textScale;
+    if (r.autoDownloadFormat === "md" || r.autoDownloadFormat === "json" || r.autoDownloadFormat === "both")
+        out.autoDownloadFormat = r.autoDownloadFormat;
     if (r.uiDensity === "comfortable" || r.uiDensity === "compact")
         out.uiDensity = r.uiDensity;
     if (r.defaultHackMode === "off" || r.defaultHackMode === "focused" || r.defaultHackMode === "aggressive" || r.defaultHackMode === "full")

@@ -229,7 +229,30 @@ export async function connectViaProxy(host: string, port: number): Promise<net.S
  * HTTP CONNECT + TLS) so the HTTP traffic also exits via the proxy. Only
  * string bodies are needed by LabScope callers, so that is what is handled.
  */
+// Politeness gap + User-Agent policy (settings-driven; applied to every request).
+let minRequestGapMs = 0;
+let lastRequestAt = 0;
+let defaultUserAgent = "LabScope/16 (research scanner; authorised testing only)";
+
+export function setRequestGap(ms: number): void {
+  minRequestGapMs = Math.max(0, Math.min(5000, Math.round(ms) || 0));
+}
+export function requestGap(): number { return minRequestGapMs; }
+export function setUserAgent(ua: string): void {
+  const v = String(ua || "").trim().slice(0, 200);
+  defaultUserAgent = v || "LabScope/16 (research scanner; authorised testing only)";
+}
+export function userAgent(): string { return defaultUserAgent; }
+
 export async function proxyFetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+  if (minRequestGapMs > 0) {
+    const wait = lastRequestAt + minRequestGapMs - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    lastRequestAt = Date.now();
+  }
+  const headers = new Headers((init.headers ?? {}) as never);
+  if (!headers.has("user-agent")) headers.set("user-agent", defaultUserAgent);
+  init = { ...init, headers };
   if (!currentProxy) return fetch(input as string, init);
   let url = input instanceof URL ? input : new URL(String(input));
   let method = (init.method ?? "GET").toUpperCase();

@@ -269,6 +269,10 @@ function reportReAnalysis(r, a) {
 }
 async function runScan(opts, r, step) {
     const scanStartedAt = Date.now();
+    if (opts.requestDelayMs !== undefined)
+        netx.setRequestGap(opts.requestDelayMs);
+    if (opts.userAgent)
+        netx.setUserAgent(opts.userAgent);
     const target = parseTarget(opts.target);
     r.header =
         `LabScope — authorised lab/CTF security audit\n` +
@@ -407,7 +411,9 @@ async function runScan(opts, r, step) {
     step(`port scan (${ip})`);
     // Continuous effort: extra ports scale in smoothly between effort 1 and 2.
     const extraCount = Math.round(Math.min(1, Math.max(0, opts.effort - 1)) * netx.EXTRA_PORTS.length);
-    const portList = [...new Set([...(attackPlan?.ports ?? []), ...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)])];
+    const portList = opts.ports && opts.ports.length
+        ? [...new Set(opts.ports)]
+        : [...new Set([...(attackPlan?.ports ?? []), ...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)])];
     facts.checkedPorts = portList.length;
     const open = await netx.scanPorts(ip, portList, opts.timeoutMs, 64);
     facts.openPorts = open;

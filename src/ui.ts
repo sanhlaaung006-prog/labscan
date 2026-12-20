@@ -343,6 +343,11 @@ const HTML = `<!doctype html>
   body.density-compact .lbl{margin:12px 2px 6px}
   body.density-compact .appbar{padding-top:calc(6px + env(safe-area-inset-top))}
   body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+  .dialog-backdrop:not([hidden]) .dialog{animation:dlgIn .22s ease-out}
+  @keyframes dlgIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:none}}
+  .terms-accept{border-radius:999px;padding:13px 30px;font-size:15px;font-weight:600;letter-spacing:.2px}
+  body.text-small{font-size:14px}
+  body.text-large{font-size:18px}
   .chip-btn.sel{background:var(--secondary-container);color:var(--on-secondary-container)}
   .slide-switch{position:relative;display:flex;background:var(--secondary-container);border-radius:999px;padding:4px;margin:6px 0 2px;max-width:340px}
   .slide-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:var(--primary);border-radius:999px;transition:transform .22s cubic-bezier(.2,0,0,1);z-index:0}
@@ -382,26 +387,12 @@ const HTML = `<!doctype html>
   <section id="view-scan">
     <div class="card" id="hackCard">
       <h2><span class="hic">${svg("swords")}</span> Autonomous hacker</h2>
-      <p class="desc">Human-in-the-loop: pick the mode and tools here, then LabScope runs the whole kill chain itself — recon, attack surface, vulnerability exploitation, credential strikes, penetration verdict. Authorised lab targets only (one-time confirmation, like Max).</p>
+      <p class="desc">Human-in-the-loop: pick the mode here. The <b>Tools card switches</b> decide exactly which tools run — in every scan and every autonomous hack. LabScope then runs the whole kill chain itself: recon, attack surface, exploitation, credential strikes, penetration verdict. Authorised lab targets only (one-time confirmation, like Max).</p>
       <div class="seg small" id="hackModeSeg" role="group" aria-label="Hacker mode">
         <button type="button" class="ripple" data-value="off"><span class="check-ic">${svg("check", "ic sm")}</span><span>Scan normally</span></button>
         <button type="button" class="ripple" data-value="focused"><span class="check-ic">${svg("check", "ic sm")}</span><span>Focused</span></button>
         <button type="button" class="ripple" data-value="aggressive"><span class="check-ic">${svg("check", "ic sm")}</span><span>Aggressive</span></button>
         <button type="button" class="ripple" data-value="full"><span class="check-ic">${svg("check", "ic sm")}</span><span>Full</span></button>
-      </div>
-      <div id="hackToolsWrap" style="display:none">
-        <div class="lbl" style="margin-top:10px">Tools — you pick, it executes</div>
-        <div id="hackTools" style="display:flex;flex-wrap:wrap;gap:8px">
-          <button type="button" class="chip-btn ripple sel" data-tool="recon">Recon</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="web">Web attacks</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="api">API attacks</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="brute">Brute force</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="secrets">SecretHunter</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="cloud">Cloud</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="attacks">Advanced attacks</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="re">RE / artifacts</button>
-          <button type="button" class="chip-btn ripple sel" data-tool="llm">LLM advisor</button>
-        </div>
       </div>
     </div>
     <div class="card" id="attackPanel">
@@ -699,6 +690,23 @@ const HTML = `<!doctype html>
         <div><div class="rtitle">Auto-download report</div><div class="rsub">Save the .md report automatically when a scan finishes.</div></div>
         <span class="rsp"><button type="button" class="switch" id="setAutoDlSwitch" role="switch" aria-checked="false" aria-label="Auto-download report"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
+      <div class="row">
+        <span class="ric">${svg("check_circle")}</span>
+        <div><div class="rtitle">Completion notification</div><div class="rsub">Get a browser notification when a scan finishes.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setNotifySwitch" role="switch" aria-checked="false" aria-label="Completion notification"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="lbl">Text size</div>
+      <div class="seg small" id="textScaleSeg" role="group" aria-label="Text size">
+        <button type="button" class="ripple" data-value="small"><span class="check-ic">${svg("check", "ic sm")}</span><span>Small</span></button>
+        <button type="button" class="ripple" data-value="normal"><span class="check-ic">${svg("check", "ic sm")}</span><span>Normal</span></button>
+        <button type="button" class="ripple" data-value="large"><span class="check-ic">${svg("check", "ic sm")}</span><span>Large</span></button>
+      </div>
+      <div class="lbl">Auto-download format</div>
+      <div class="seg small" id="autoDlFormatSeg" role="group" aria-label="Auto-download format">
+        <button type="button" class="ripple" data-value="md"><span class="check-ic">${svg("check", "ic sm")}</span><span>.md</span></button>
+        <button type="button" class="ripple" data-value="json"><span class="check-ic">${svg("check", "ic sm")}</span><span>.json</span></button>
+        <button type="button" class="ripple" data-value="both"><span class="check-ic">${svg("check", "ic sm")}</span><span>Both</span></button>
+      </div>
       <div class="lbl">Default hacker mode (AutoHack card)</div>
       <div class="seg small" id="hackDefaultSeg" role="group" aria-label="Default hacker mode">
         <button type="button" class="ripple" data-value="off"><span class="check-ic">${svg("check", "ic sm")}</span><span>Off</span></button>
@@ -707,6 +715,31 @@ const HTML = `<!doctype html>
         <button type="button" class="ripple" data-value="full"><span class="check-ic">${svg("check", "ic sm")}</span><span>Full</span></button>
       </div>
       <div style="margin-top:12px"><button type="button" class="chip-btn ripple" id="viewTermsBtn">${svg("info", "ic sm")} View terms of use</button></div>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("speed")}</span> Requests &amp; scope</h2>
+      <div class="lbl" style="margin-top:2px">User-Agent for scan requests</div>
+      <div class="textfield small-field"><span class="lead">${svg("language", "ic sm")}</span>
+        <input id="uaInput" type="text" autocomplete="off" spellcheck="false" placeholder="blank = LabScope default"></div>
+      <div class="row first" style="margin-top:10px">
+        <span class="ric">${svg("schedule")}</span>
+        <div><div class="rtitle">Request delay</div><div class="rsub">Politeness gap between scan requests. 0 = full speed.</div></div>
+        <span class="rsp valchip" id="delayVal">0 ms</span>
+      </div>
+      <input type="range" id="delayRange" min="0" max="500" step="25" value="0" aria-label="Request delay in milliseconds">
+      <div class="range-ends"><span>0 · full speed</span><span>500 ms · gentle</span></div>
+      <div class="lbl">Custom scan ports</div>
+      <div class="textfield small-field"><span class="lead">${svg("dns", "ic sm")}</span>
+        <input id="portsInput" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" placeholder="22,80,443,8080 — blank = built-in top ports"></div>
+      <div class="lbl">Scope allowlist</div>
+      <div class="textfield small-field"><span class="lead">${svg("lock", "ic sm")}</span>
+        <input id="scopeInput" type="text" autocomplete="off" spellcheck="false" placeholder="lab.test, 10.0.0.5 — blank = no limit"></div>
+      <p class="support">When set, targets outside this list are refused — a guard rail so a typo cannot hit the wrong system.</p>
+      <div class="lbl">Danger zone</div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap">
+        <button type="button" class="chip-btn ripple btn-error" id="clearAppDataBtn">${svg("restart_alt", "ic sm")} Clear app data</button>
+      </div>
     </div>
 
     <div class="card">
@@ -926,17 +959,16 @@ const HTML = `<!doctype html>
   </div>
 </div>
 <div class="dialog-backdrop" id="termsDialog" hidden>
-  <div class="dialog" role="alertdialog" aria-labelledby="termsTitle" aria-describedby="termsBody" style="max-width:540px">
+  <div class="dialog" role="alertdialog" aria-labelledby="termsTitle" aria-describedby="termsBody" style="max-width:540px;border-radius:32px">
     <h2 id="termsTitle">Terms of use</h2>
-    <div id="termsBody" style="max-height:46vh;overflow:auto;font-size:13px;line-height:1.6;color:var(--on-surface-variant)">
+    <div id="termsBody" style="max-height:46vh;overflow:auto;font-size:13px;line-height:1.65;color:var(--on-surface-variant);background:var(--surface-container);border-radius:20px;padding:14px 18px;margin:10px 0 2px">
       <p><b>LabScope is a research and educational instrument only.</b> It exists for learning, authorised lab work, CTF practice and defensive security research.</p>
       <p>You may only scan, test, brute-force or attack systems that you <b>own</b> or have <b>explicit written permission</b> to assess. Scanning, probing or exploiting third-party systems without authorisation is illegal in most jurisdictions.</p>
       <p>The owner(s) and redistributor(s) of this software are <b>not responsible</b> for any causes, damage, incidents, abuse or legal consequences arising from what you commit against systems you do not own, nor for any misuse of this tool. You use this application <b>entirely at your own risk</b> and are solely responsible for your actions and for complying with all applicable local, national and international laws.</p>
       <p>The built-in brute-force, attack, payload and hacker features exist strictly for authorised lab/CTF environments and detection engineering. By continuing you confirm that you accept these terms in full and will use LabScope only for lawful, authorised purposes.</p>
     </div>
-    <div class="dialog-actions" style="justify-content:space-between">
-      <button type="button" class="chip-btn ripple" id="termsDeclineBtn">I do not agree</button>
-      <button type="button" class="dlg-confirm ripple" id="termsAgreeBtn">I understand and agree</button>
+    <div class="dialog-actions" style="justify-content:center;margin-top:18px">
+      <button type="button" class="dlg-confirm ripple terms-accept" id="termsAgreeBtn">I agree &rarr;</button>
     </div>
   </div>
 </div>
@@ -963,7 +995,10 @@ var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
   deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", llmEndpoints:[], llmNextIndex:0, llmMode:"auto", proxyMode:"off", proxyUrl:"", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false, hackerMode:false, scanCooldownSec:60,
-  rememberTarget:true, resultView:"both" };
+  rememberTarget:true, resultView:"both",
+  techFingerprint:true, headerQuality:true, mixedContent:true, errorHandling:true, openRedirect:true, hostInjection:true, dirListing:true, wellKnown:true, emailSec:true, dnsSecurity:true, serviceExposure:true, certIntel:true, tlsDeep:true,
+  amoledBlack:false, uiDensity:"comfortable", reduceMotion:false, headerAutoCollapse:true, toolsDefaultOpen:false, defaultHackMode:"off", autoDownloadReport:false, termsAgreed:false,
+  userAgent:"", requestDelayMs:0, scanPorts:"", scanScope:"", notifyDone:false, textScale:"normal", autoDownloadFormat:"md" };
 function sanitize(raw, base){
   var o = {}; var k;
   for (k in DEFAULTS) o[k] = base[k];
@@ -981,7 +1016,17 @@ function sanitize(raw, base){
   if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
   if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
-  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","aiAttack","llmResearch","maxConfirmed","hackerMode"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","aiAttack","llmResearch","maxConfirmed","hackerMode",
+   "techFingerprint","headerQuality","mixedContent","errorHandling","openRedirect","hostInjection","dirListing","wellKnown","emailSec","dnsSecurity","serviceExposure","certIntel","tlsDeep",
+   "amoledBlack","reduceMotion","headerAutoCollapse","toolsDefaultOpen","autoDownloadReport","termsAgreed","notifyDone"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  if (raw.uiDensity === "comfortable" || raw.uiDensity === "compact") o.uiDensity = raw.uiDensity;
+  if (["off","focused","aggressive","full"].indexOf(raw.defaultHackMode) >= 0) o.defaultHackMode = raw.defaultHackMode;
+  if (["small","normal","large"].indexOf(raw.textScale) >= 0) o.textScale = raw.textScale;
+  if (["md","json","both"].indexOf(raw.autoDownloadFormat) >= 0) o.autoDownloadFormat = raw.autoDownloadFormat;
+  if (typeof raw.userAgent === "string") o.userAgent = raw.userAgent.trim().slice(0,200);
+  var rgap = parseInt(raw.requestDelayMs, 10); if (!isNaN(rgap)) o.requestDelayMs = Math.min(5000, Math.max(0, rgap));
+  if (typeof raw.scanPorts === "string") o.scanPorts = raw.scanPorts.trim().slice(0,300);
+  if (typeof raw.scanScope === "string") o.scanScope = raw.scanScope.trim().slice(0,500);
   if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
   if (typeof raw.dohUrl === "string") o.dohUrl = raw.dohUrl.trim().slice(0,300);
@@ -1269,10 +1314,18 @@ function startScan(){
     '</div><h2>Scanning…</h2><p>Steps stream below as work completes.</p></div>';
   setScanning(true);
   addStep("starting");
+  if (settings.scanScope && settings.scanScope.trim()) {
+    var allowed = settings.scanScope.split(",").map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean);
+    var scopeTargets = target.split(/[\\n,]/).map(function(x){ return x.trim().toLowerCase(); }).filter(Boolean);
+    var outOfScope = scopeTargets.filter(function(t){
+      var host = t.replace(/^[a-z]+:\\/\\//, "").split(/[\\/:?#]/)[0];
+      return !allowed.some(function(a){ return host === a || host.endsWith("." + a) || host.indexOf(a) >= 0; });
+    });
+    if (outOfScope.length) { snack("Out of scope — refused by your allowlist: " + outOfScope.join(", ")); return; }
+  }
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
     autoHack: state.hack === "off" ? undefined : state.hack,
-    hackTools: state.hack === "off" ? undefined : [].slice.call(document.querySelectorAll("#hackTools .chip-btn.sel")).map(function(b){ return b.getAttribute("data-tool"); }),
     bruteLogin: (state.effort > 2 || state.hack !== "off") && settings.labLoginEnabled,
     credsText: settings.labLoginCreds,
     loginUrl: settings.labLoginUrl,
@@ -1314,7 +1367,18 @@ function startScan(){
 }
 function handle(ev){
   if (ev.type === "step"){ addStep(ev.msg); }
-  else if (ev.type === "done"){ state.done = ev; renderDone(ev); setScanning(false); if (settings.autoDownloadReport && $("mdBtn")) $("mdBtn").click(); }
+  else if (ev.type === "done"){ state.done = ev; renderDone(ev); setScanning(false);
+    if (settings.autoDownloadReport) {
+      if (settings.autoDownloadFormat !== "json" && $("mdBtn")) $("mdBtn").click();
+      if (settings.autoDownloadFormat !== "md" && $("jsonBtn")) $("jsonBtn").click();
+    }
+    if (settings.notifyDone && window.Notification) {
+      try {
+        if (window.Notification.permission === "granted") new window.Notification("LabScope scan complete", { body: ((state.done.counts && state.done.counts.FAIL) || 0) + " FAIL findings — open LabScope for the report." });
+        else if (window.Notification.permission !== "denied") window.Notification.requestPermission().then(function(pp){ if (pp === "granted") new window.Notification("LabScope scan complete"); });
+      } catch (e) {}
+    }
+  }
   else if (ev.type === "error"){ snack("Error: " + (ev.message || "failed")); setScanning(false); }
 }
 var SEV_ICON = { PASS:"check_circle", WARN:"warning", FAIL:"error", INFO:"info" };
@@ -1575,6 +1639,14 @@ function applySettingsUI(){
   paintSwitch($("setToolsOpenSwitch"), settings.toolsDefaultOpen);
   paintSwitch($("setAutoDlSwitch"), settings.autoDownloadReport);
   paintSeg("hackDefaultSeg", settings.defaultHackMode || "off");
+  paintSwitch($("setNotifySwitch"), settings.notifyDone);
+  paintSeg("textScaleSeg", settings.textScale || "normal");
+  paintSeg("autoDlFormatSeg", settings.autoDownloadFormat || "md");
+  var dR2 = $("delayRange"); if (dR2) dR2.value = String(settings.requestDelayMs || 0);
+  var dV2 = $("delayVal"); if (dV2) dV2.textContent = (settings.requestDelayMs || 0) + " ms";
+  var uaI2 = $("uaInput"); if (uaI2) uaI2.value = settings.userAgent || "";
+  var ptI2 = $("portsInput"); if (ptI2) ptI2.value = settings.scanPorts || "";
+  var scI2 = $("scopeInput"); if (scI2) scI2.value = settings.scanScope || "";
   applyLook();
   var tco = $("toolsCard");
   if (tco) {
@@ -1585,7 +1657,6 @@ function applySettingsUI(){
   if (state.hack === "off" && settings.defaultHackMode && settings.defaultHackMode !== "off") {
     state.hack = settings.defaultHackMode;
     paintSeg("hackModeSeg", state.hack);
-    var hw = $("hackToolsWrap"); if (hw) hw.style.display = "";
     var stx = $("scanBtnTxt"); if (stx && !state.scanning) stx.textContent = "Run autonomous hack";
   }
   showTerms(false);
@@ -1824,10 +1895,25 @@ bindSwitch("setHdrAutoSwitch", function(on){ settings.headerAutoCollapse = on; s
 bindSwitch("setToolsOpenSwitch", function(on){ settings.toolsDefaultOpen = on; saveSettings(); });
 bindSwitch("setAutoDlSwitch", function(on){ settings.autoDownloadReport = on; saveSettings(); });
 bindSeg("hackDefaultSeg", function(v){ settings.defaultHackMode = v || "off"; saveSettings(); });
+bindSwitch("setNotifySwitch", function(on){ settings.notifyDone = on; saveSettings(); });
+bindSeg("textScaleSeg", function(v){ settings.textScale = v || "normal"; applyLook(); saveSettings(); });
+bindSeg("autoDlFormatSeg", function(v){ settings.autoDownloadFormat = v || "md"; saveSettings(); });
+$("delayRange").addEventListener("input", function(){ settings.requestDelayMs = parseInt(this.value, 10) || 0; $("delayVal").textContent = settings.requestDelayMs + " ms"; saveSettings(); });
+$("uaInput").addEventListener("change", function(){ settings.userAgent = this.value.trim().slice(0,200); saveSettings(); snack("User-Agent saved."); });
+$("portsInput").addEventListener("change", function(){ settings.scanPorts = this.value.trim().slice(0,300); saveSettings(); snack("Scan ports saved."); });
+$("scopeInput").addEventListener("change", function(){ settings.scanScope = this.value.trim().slice(0,500); saveSettings(); snack("Scope allowlist saved."); });
+$("clearAppDataBtn").addEventListener("click", function(){
+  try { localStorage.clear(); } catch (e) {}
+  try { fetch("/history/clear", { method:"POST" }); } catch (e) {}
+  snack("App data cleared — resetting and reloading…");
+  setTimeout(function(){ $("resetBtn").click(); setTimeout(function(){ location.reload(); }, 500); }, 200);
+});
 function applyLook(){
   document.documentElement.classList.toggle("amoled", !!settings.amoledBlack);
   document.body.classList.toggle("density-compact", settings.uiDensity === "compact");
   document.body.classList.toggle("reduce-motion", !!settings.reduceMotion);
+  document.body.classList.toggle("text-small", settings.textScale === "small");
+  document.body.classList.toggle("text-large", settings.textScale === "large");
 }
 function showTerms(recheck){
   var dlg = $("termsDialog"); if (!dlg) return;
@@ -1844,7 +1930,6 @@ $("termsAgreeBtn").addEventListener("click", function(){
   $("termsDialog").hidden = true;
   snack("Terms accepted \u2014 use LabScope only on systems you own or are authorised to test.");
 });
-$("termsDeclineBtn").addEventListener("click", function(){ snack("You must agree to the terms to use LabScope."); });
 /* ---------- mode (Auto / Attack) + report import ---------- */
 var attackImport = null;
 function normSevClient(s){ var u = String(s || "INFO").toUpperCase(); return u === "WARNING" ? "WARN" : u; }
@@ -2014,13 +2099,9 @@ document.querySelectorAll("#viewSwitch .slide-btn").forEach(function(b){
 });
 bindSeg("hackModeSeg", function(v){
   state.hack = v || "off";
-  var wrap = $("hackToolsWrap"); if (wrap) wrap.style.display = state.hack === "off" ? "none" : "";
   if (!state.scanning) $("scanBtnTxt").textContent = state.hack !== "off" ? "Run autonomous hack" : "Scan target";
 });
 paintSeg("hackModeSeg", "off");
-document.querySelectorAll("#hackTools .chip-btn").forEach(function(b){
-  b.addEventListener("click", function(){ b.classList.toggle("sel"); });
-});
 
 /* header collapse — branding + titles + switch fold into one slim row (choice is remembered) */
 var hdrBar = $("appbar"), hdrBtn = $("hdrToggle");
@@ -2501,8 +2582,24 @@ export function startUi(port = 8790): void {
             res.end();
             return;
           }
+          const scopeList = String(cfg.scanScope ?? "").split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+          if (scopeList.length) {
+            for (let i = parsed.targets.length - 1; i >= 0; i--) {
+              const rawT = parsed.targets[i].toLowerCase();
+              const host = rawT.replace(/^[a-z]+:\/\//, "").split(/[\/:?#]/)[0];
+              const ok = scopeList.some((a) => host === a || host.endsWith("." + a) || host.includes(a));
+              if (!ok) {
+                send({ type: "step", msg: `rejected: ${parsed.targets[i]} \u2014 outside your scope allowlist` });
+                parsed.targets.splice(i, 1);
+              }
+            }
+            if (!parsed.targets.length) {
+              send({ type: "error", message: "Every target is outside your scope allowlist — adjust it in Settings." });
+              res.end();
+              return;
+            }
+          }
           const hackMode = ["focused", "aggressive", "full"].includes(String(opts.autoHack ?? "")) ? String(opts.autoHack) : "";
-          const toolArr = Array.isArray(opts.hackTools) ? (opts.hackTools as string[]).map(String) : null;
           const applyHack = (o: Record<string, unknown>): Record<string, unknown> => {
             if (!hackMode) return o;
             o.autoHack = hackMode;
@@ -2510,24 +2607,6 @@ export function startUi(port = 8790): void {
             o.activeProbes = true;
             o.aiAttack = true;
             if (hackMode !== "focused") o.hackerMode = true;
-            if (toolArr) {
-              const has = (k: string) => toolArr.includes(k);
-              o.whois = has("recon"); o.udp = has("recon");
-              o.webexploit = has("web"); o.exposureProbes = has("web"); o.smartProbes = has("web");
-              o.apitest = has("api");
-              o.subdomains = has("brute"); o.paths = has("brute");
-              o.bruteLogin = has("brute");
-              o.secretHunter = has("secrets");
-              o.cloudSec = has("cloud");
-              o.attacks = has("attacks");
-              o.reverse = has("re"); o.payloadLab = has("re");
-              o.llmResearch = has("llm");
-              o.techFingerprint = has("web"); o.headerQuality = has("web"); o.mixedContent = has("web");
-              o.errorHandling = has("web"); o.openRedirect = has("web"); o.hostInjection = has("web");
-              o.dirListing = has("web"); o.wellKnown = has("recon");
-              o.emailSec = has("recon"); o.dnsSecurity = has("recon"); o.certIntel = has("recon"); o.tlsDeep = has("recon");
-              o.serviceExposure = has("cloud");
-            }
             return o;
           };
           const single = parsed.targets.length === 1;
@@ -2559,6 +2638,12 @@ export function startUi(port = 8790): void {
                 serviceExposure: opts.serviceExposure === undefined ? cfg.serviceExposure : !!opts.serviceExposure,
                 certIntel: opts.certIntel === undefined ? cfg.certIntel : !!opts.certIntel,
                 tlsDeep: opts.tlsDeep === undefined ? cfg.tlsDeep : !!opts.tlsDeep,
+                userAgent: cfg.userAgent || undefined,
+                requestDelayMs: cfg.requestDelayMs || undefined,
+                ports: (() => {
+                  const pl = String(cfg.scanPorts || "").split(",").map((x: string) => parseInt(x.trim(), 10)).filter((n: number) => !Number.isNaN(n) && n > 0 && n < 65536);
+                  return pl.length ? pl : undefined;
+                })(),
                 tls: opts.tls === undefined ? cfg.tlsAudit : !!opts.tls,
                 deepHttp: opts.deepHttp === undefined ? cfg.deepHttp : !!opts.deepHttp,
                 exposureProbes: opts.exposureProbes === undefined ? cfg.exposureProbes : !!opts.exposureProbes,

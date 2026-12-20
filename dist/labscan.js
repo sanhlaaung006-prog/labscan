@@ -278,6 +278,15 @@ function parseArgs(argv) {
             case "--no-tlsdeep":
                 a.tlsDeep = false;
                 break;
+            case "--ua":
+                a.ua = next();
+                break;
+            case "--delay":
+                a.delayMs = parseInt(next() || "0", 10);
+                break;
+            case "--ports":
+                a.ports = next();
+                break;
             case "--no-webexploit":
                 a.webexploit = false;
                 break;
@@ -493,6 +502,9 @@ async function main() {
         errorHandling: args.errorHandling, openRedirect: args.openRedirect, hostInjection: args.hostInjection,
         dirListing: args.dirListing, wellKnown: args.wellKnown, emailSec: args.emailSec,
         dnsSecurity: args.dnsSecurity, serviceExposure: args.serviceExposure, certIntel: args.certIntel, tlsDeep: args.tlsDeep,
+        userAgent: args.ua || undefined,
+        requestDelayMs: Number.isNaN(args.delayMs) ? undefined : args.delayMs,
+        ports: args.ports ? args.ports.split(",").map((x) => parseInt(x.trim(), 10)).filter((n) => !Number.isNaN(n) && n > 0 && n < 65536) : undefined,
         whois: args.whois,
         tls: args.tls,
         deepHttp: args.deepHttp,
