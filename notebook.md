@@ -5,6 +5,38 @@
 
 ---
 
+## 2026-12-20 — v16.2: toolchain expansion + interface customisation + first-run terms
+
+### What changed (this task)
+1. **13 new toolchain modules** (all real, tested, wired end-to-end; 27 tools on the Tools
+   card now): techfingerprint (stack/versions/SRI), certintel (validity/trust/SAN recon),
+   tlsdeep (TLS 1.0–1.3 matrix), headerquality (CSP/HSTS/cookie strength), emailsec
+   (SPF/DMARC/DKIM/MX + authorised SMTP relay/VRFY probe), dnssecurity (AXFR + open
+   resolver, raw DNS packets), serviceexposure (Redis/Memcached/Mongo/ES/MySQL/Postgres/
+   VNC/FTP/RDP/NTP-monlist), dirlisting, wellknown (security.txt + robots/sitemap mining),
+   openredirect, hostinjection, mixedcontent, errorhandling (stack-trace/debug-page leaks).
+   All have injectable seams (fetchLike/dnsLike/smtpLike/tcpProbe/udpProbe/tlsProbe).
+   Effort gates: base ≥1, request-heavy ≥1.2, TLS matrix ≥1.5. CLI `--no-<name>` flags.
+2. **Spinning loading animation** during scans: `.scan-spin` ring in the progress panel +
+   the Scan button icon rotates while running.
+3. **Settings → Interface card:** AMOLED black, compact density, reduce motion, header
+   auto-collapse toggle, tools-card-starts-open, auto-download .md report, default
+   AutoHack mode seg. All persisted in labscan.config.json (sanitizeConfig updated).
+4. **First-run Terms dialog** (`#termsDialog`, non-dismissible): research/educational-only
+   warning paragraph (owner/redistributors not responsible; own-risk; authorised-only),
+   agree persists to localStorage + config.termsAgreed; "View terms of use" in Settings.
+5. Verified per the permanent rule: served `<script>` node --check clean + stub-DOM boot
+   OK + one real /scan run showed all 10 new pipeline steps. Tests 370/370.
+
+### What remains in context
+- UI :8790 running this build. Tests 370/370 (`node tests/run.js`).
+- New ScanOptions fields: techFingerprint, headerQuality, mixedContent, errorHandling,
+  openRedirect, hostInjection, dirListing, wellKnown, emailSec, dnsSecurity,
+  serviceExposure, certIntel, tlsDeep (all default true).
+- Emailsec SMTP probe + serviceexposure probes are the only "loud" tools — SMTP probe is
+  mutating:true (engine skips it unauthorised); service probes are single-packet read-only.
+- README not yet updated with the 13-tool list (noted, low priority).
+
 ## 2026-12-20 — HOTFIX: whole UI was dead (one apostrophe), v16.1b
 
 **Symptom:** every control dead on the hosted page. **Root cause:** the v16.0 narrative

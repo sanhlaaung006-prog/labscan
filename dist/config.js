@@ -47,6 +47,27 @@ exports.DEFAULT_CONFIG = {
     labLoginMaxAttempts: 250,
     maxConfirmed: false,
     resultView: "both",
+    techFingerprint: true,
+    headerQuality: true,
+    mixedContent: true,
+    errorHandling: true,
+    openRedirect: true,
+    hostInjection: true,
+    dirListing: true,
+    wellKnown: true,
+    emailSec: true,
+    dnsSecurity: true,
+    serviceExposure: true,
+    certIntel: true,
+    tlsDeep: true,
+    amoledBlack: false,
+    uiDensity: "comfortable",
+    reduceMotion: false,
+    headerAutoCollapse: true,
+    toolsDefaultOpen: false,
+    defaultHackMode: "off",
+    autoDownloadReport: false,
+    termsAgreed: false,
 };
 function configPath() {
     return process.env.LABSCAN_CONFIG || (0, node_path_1.join)(process.cwd(), "labscan.config.json");
@@ -90,7 +111,9 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     }
     if (typeof r.rememberTarget === "boolean")
         out.rememberTarget = r.rememberTarget;
-    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed"]) {
+    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed",
+        "techFingerprint", "headerQuality", "mixedContent", "errorHandling", "openRedirect", "hostInjection", "dirListing", "wellKnown", "emailSec", "dnsSecurity", "serviceExposure", "certIntel", "tlsDeep",
+        "amoledBlack", "reduceMotion", "headerAutoCollapse", "toolsDefaultOpen", "autoDownloadReport", "termsAgreed"]) {
         if (typeof r[k] === "boolean")
             out[k] = r[k];
     }
@@ -118,6 +141,10 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
     if (!Number.isNaN(lma))
         out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
+    if (r.uiDensity === "comfortable" || r.uiDensity === "compact")
+        out.uiDensity = r.uiDensity;
+    if (r.defaultHackMode === "off" || r.defaultHackMode === "focused" || r.defaultHackMode === "aggressive" || r.defaultHackMode === "full")
+        out.defaultHackMode = r.defaultHackMode;
     if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
         out.resultView = r.resultView;
     }

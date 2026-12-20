@@ -8,6 +8,19 @@ import * as cloudsec from "./cloudsec";
 import * as payloadlab from "./payloadlab";
 import * as aianalyst from "./aianalyst";
 import * as attacks from "./attacks";
+import * as techfingerprint from "./techfingerprint";
+import * as headerquality from "./headerquality";
+import * as mixedcontent from "./mixedcontent";
+import * as errorhandling from "./errorhandling";
+import * as openredirect from "./openredirect";
+import * as hostinjection from "./hostinjection";
+import * as dirlisting from "./dirlisting";
+import * as wellknown from "./wellknown";
+import * as emailsec from "./emailsec";
+import * as dnssecurity from "./dnssecurity";
+import * as serviceexposure from "./serviceexposure";
+import * as certintel from "./certintel";
+import * as tlsdeep from "./tlsdeep";
 import * as brute from "./brute";
 import { runOperator } from "./operator";
 import { getCapabilities } from "./device";
@@ -59,6 +72,19 @@ export interface ScanOptions {
   cloudSec?: boolean; // tool toggle: cloud/infrastructure exposure checks; default true
   payloadLab?: boolean; // tool toggle: build the payload-lab test package; default true
   attacks?: boolean; // tool toggle: advanced attacks (JWT/takeover/WAF-evasion/basic-auth); default true
+  techFingerprint?: boolean; // tool toggle: technology fingerprint (WSTG-INFO-08); default true
+  headerQuality?: boolean; // tool toggle: CSP/HSTS/cookie strength audit; default true
+  mixedContent?: boolean; // tool toggle: mixed content + insecure form actions; default true
+  errorHandling?: boolean; // tool toggle: error verbosity / stack-trace leaks; default true
+  openRedirect?: boolean; // tool toggle: open-redirect scanner; default true
+  hostInjection?: boolean; // tool toggle: Host/X-Forwarded-* injection; default true
+  dirListing?: boolean; // tool toggle: directory listing detection; default true
+  wellKnown?: boolean; // tool toggle: security.txt + robots/sitemap mining; default true
+  emailSec?: boolean; // tool toggle: SPF/DMARC/DKIM/MX + SMTP probe (authorised); default true
+  dnsSecurity?: boolean; // tool toggle: AXFR + open-resolver checks; default true
+  serviceExposure?: boolean; // tool toggle: datastore/service exposure probes; default true
+  certIntel?: boolean; // tool toggle: certificate validity + SAN recon; default true
+  tlsDeep?: boolean; // tool toggle: TLS protocol matrix (1.0/1.1/1.2/1.3); default true
   autoHack?: string; // autonomous hacker mode: focused | aggressive | full (human picks mode+tools, run is autonomous)
   hackerMode?: boolean; // full hacker mode: replay every found credential/result everywhere + strike all surfaces (time-boxed, authorised only)
 }
@@ -526,6 +552,68 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
           { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) },
         );
       } catch (e) { r.info("Advanced attacks", "Suite failed", String(e)); }
+    }
+    const webCtx = { baseUrl, target: target.display, authorised: opts.authorised, effort: opts.effort };
+    if (opts.techFingerprint !== false && opts.effort >= 1) {
+      step("technology fingerprint");
+      try { await techfingerprint.runTechFingerprint(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("Technology fingerprint", "Suite failed", String(e)); }
+    }
+    if (opts.headerQuality !== false && opts.effort >= 1) {
+      step("header strength audit");
+      try { await headerquality.runHeaderQuality(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("Header strength", "Suite failed", String(e)); }
+    }
+    if (opts.mixedContent !== false && opts.effort >= 1) {
+      step("mixed content & error verbosity");
+      try {
+        await mixedcontent.runMixedContent(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+        await errorhandling.runErrorHandling(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+      } catch (e) { r.info("Mixed content / errors", "Suite failed", String(e)); }
+    }
+    if (opts.openRedirect !== false && opts.effort >= 1.2) {
+      step("open redirect & host injection");
+      try {
+        await openredirect.runOpenRedirect(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+        await hostinjection.runHostInjection(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+      } catch (e) { r.info("Redirect / host injection", "Suite failed", String(e)); }
+    }
+    if (opts.effort >= 1) {
+      if (opts.dirListing !== false) {
+        step("directory listing & well-known");
+        try {
+          await dirlisting.runDirListing(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+          await wellknown.runWellKnown(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+        } catch (e) { r.info("Directory listing / well-known", "Suite failed", String(e)); }
+      }
+    }
+  }
+  {
+    const netCtx = { baseUrl: baseUrl || `http://${target.host}`, target: target.display, host: target.host, domain: target.host, servername: target.host, authorised: opts.authorised, effort: opts.effort };
+    if (opts.emailSec !== false && opts.effort >= 1) {
+      step("email security (SPF/DMARC/DKIM)");
+      try { await emailsec.runEmailSec(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("Email security", "Suite failed", String(e)); }
+    }
+    if (opts.dnsSecurity !== false && opts.effort >= 1) {
+      step("DNS security (AXFR/resolver)");
+      try { await dnssecurity.runDnsSecurity(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("DNS security", "Suite failed", String(e)); }
+    }
+    if (opts.serviceExposure !== false && opts.effort >= 1.2) {
+      step("service exposure probes");
+      try { await serviceexposure.runServiceExposure(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("Service exposure", "Suite failed", String(e)); }
+    }
+    if (opts.certIntel !== false && opts.effort >= 1) {
+      step("certificate intelligence");
+      try { await certintel.runCertIntel(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("Certificate intelligence", "Suite failed", String(e)); }
+    }
+    if (opts.tlsDeep !== false && opts.effort >= 1.5) {
+      step("TLS protocol matrix");
+      try { await tlsdeep.runTlsDeep(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) }); }
+      catch (e) { r.info("TLS protocol matrix", "Suite failed", String(e)); }
     }
   }
 

@@ -369,6 +369,16 @@ const HTML = `<!doctype html>
   .ripple .rr{position:absolute;border-radius:50%;background:currentColor;opacity:.16;transform:scale(0);
     pointer-events:none;animation:rip .55s ease-out forwards}
   @keyframes rip{to{transform:scale(1);opacity:0}}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .scan-spin{width:36px;height:36px;border-radius:50%;border:3px solid color-mix(in srgb,var(--primary) 22%,transparent);
+    border-top-color:var(--primary);animation:spin .8s linear infinite;margin:4px auto 8px}
+  .scanbtn.spinning .ic{animation:spin 1.1s linear infinite}
+  html[data-theme="dark"].amoled{--surface:#000;--surface-container-lowest:#000;--surface-container-low:#060607;
+    --surface-container:#0B0B0D;--surface-container-high:#121215;--surface-container-highest:#17171B}
+  body.density-compact .card{padding:12px;margin-top:10px;border-radius:18px}
+  body.density-compact .lbl{margin:12px 2px 6px}
+  body.density-compact .appbar{padding-top:calc(6px + env(safe-area-inset-top))}
+  body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
   .chip-btn.sel{background:var(--secondary-container);color:var(--on-secondary-container)}
   .slide-switch{position:relative;display:flex;background:var(--secondary-container);border-radius:999px;padding:4px;margin:6px 0 2px;max-width:340px}
   .slide-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:var(--primary);border-radius:999px;transition:transform .22s cubic-bezier(.2,0,0,1);z-index:0}
@@ -535,6 +545,71 @@ const HTML = `<!doctype html>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="llm" aria-label="Guide: LLM researcher">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolLlm" role="switch" aria-checked="false" aria-label="LLM researcher"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
       <div class="row">
+        <span class="ric">${svg("language")}</span>
+        <div><div class="rtitle">Tech fingerprint</div><div class="rsub">Stack + version + SRI detection</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolTechFp" role="switch" aria-checked="true" aria-label="Tech fingerprint"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("verified_user")}</span>
+        <div><div class="rtitle">Certificate intelligence</div><div class="rsub">Validity, trust, SAN recon</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolCertIntel" role="switch" aria-checked="true" aria-label="Certificate intelligence"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("lock")}</span>
+        <div><div class="rtitle">TLS protocol matrix</div><div class="rsub">TLS 1.0 / 1.1 / 1.2 / 1.3 support</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolTlsDeep" role="switch" aria-checked="true" aria-label="TLS protocol matrix"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("shield")}</span>
+        <div><div class="rtitle">Header strength</div><div class="rsub">CSP / HSTS / cookie quality</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolHeaderQ" role="switch" aria-checked="true" aria-label="Header strength"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("login")}</span>
+        <div><div class="rtitle">Email security</div><div class="rsub">SPF / DMARC / DKIM + SMTP probe</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolEmailSec" role="switch" aria-checked="true" aria-label="Email security"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("dns")}</span>
+        <div><div class="rtitle">DNS security</div><div class="rsub">Zone transfer + open resolver</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolDnsSec" role="switch" aria-checked="true" aria-label="DNS security"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("bug_report")}</span>
+        <div><div class="rtitle">Service exposure</div><div class="rsub">Redis / Mongo / ES / MySQL / VNC / RDP / NTP…</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolSvcExp" role="switch" aria-checked="true" aria-label="Service exposure"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("manage_search")}</span>
+        <div><div class="rtitle">Directory listing</div><div class="rsub">Autoindex detection</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolDirList" role="switch" aria-checked="true" aria-label="Directory listing"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("search")}</span>
+        <div><div class="rtitle">Well-known &amp; robots</div><div class="rsub">security.txt + robots/sitemap mining</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolWellKnown" role="switch" aria-checked="true" aria-label="Well-known and robots"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("restart_alt")}</span>
+        <div><div class="rtitle">Open redirect</div><div class="rsub">Redirector parameter scan</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolOpenRedir" role="switch" aria-checked="true" aria-label="Open redirect"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("swords")}</span>
+        <div><div class="rtitle">Host header injection</div><div class="rsub">Host / X-Forwarded-* poisoning</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolHostInj" role="switch" aria-checked="true" aria-label="Host header injection"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("warning")}</span>
+        <div><div class="rtitle">Mixed content</div><div class="rsub">http subresources on https pages</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolMixed" role="switch" aria-checked="true" aria-label="Mixed content"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("error")}</span>
+        <div><div class="rtitle">Error verbosity</div><div class="rsub">Stack traces + debug page leaks</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolErrVerb" role="switch" aria-checked="true" aria-label="Error verbosity"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
         <span class="ric">${svg("dangerous")}</span>
         <div><div class="rtitle">Full hacker</div><div class="rsub" id="toolHackerSub">Off</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="hacker" aria-label="Guide: Full hacker mode">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolHacker" role="switch" aria-checked="false" aria-label="Full hacker mode"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
@@ -543,6 +618,7 @@ const HTML = `<!doctype html>
     </div>
 
     <div class="progress-wrap" id="progressWrap">
+      <div class="scan-spin" id="scanSpin" role="status" aria-label="Scanning in progress"></div>
       <div class="linear" role="progressbar" aria-label="Scanning"></div>
       <ul class="steps" id="stepList"></ul>
     </div>
@@ -625,6 +701,48 @@ const HTML = `<!doctype html>
         <div class="pv pv-t">Tertiary container</div>
         <div class="pv pv-surf">Surface</div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("brightness_auto")}</span> Interface</h2>
+      <div class="row first">
+        <span class="ric">${svg("dark_mode")}</span>
+        <div><div class="rtitle">AMOLED black</div><div class="rsub">Dark theme becomes pure black — easier on OLED screens.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setAmoledSwitch" role="switch" aria-checked="false" aria-label="AMOLED black"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("speed")}</span>
+        <div><div class="rtitle">Compact density</div><div class="rsub">Tighter cards and spacing — more content on screen.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setDensitySwitch" role="switch" aria-checked="false" aria-label="Compact density"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("auto_mode")}</span>
+        <div><div class="rtitle">Reduce motion</div><div class="rsub">Disable animations and transitions for a calmer, faster UI.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setMotionSwitch" role="switch" aria-checked="false" aria-label="Reduce motion"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("expand_more")}</span>
+        <div><div class="rtitle">Header auto-collapse</div><div class="rsub">Compact the header automatically when you scroll down.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setHdrAutoSwitch" role="switch" aria-checked="true" aria-label="Header auto-collapse"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("tune")}</span>
+        <div><div class="rtitle">Tools card starts open</div><div class="rsub">Expand the Tools card by default instead of compact.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setToolsOpenSwitch" role="switch" aria-checked="false" aria-label="Tools card starts open"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("download")}</span>
+        <div><div class="rtitle">Auto-download report</div><div class="rsub">Save the .md report automatically when a scan finishes.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setAutoDlSwitch" role="switch" aria-checked="false" aria-label="Auto-download report"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="lbl">Default hacker mode (AutoHack card)</div>
+      <div class="seg small" id="hackDefaultSeg" role="group" aria-label="Default hacker mode">
+        <button type="button" class="ripple" data-value="off"><span class="check-ic">${svg("check", "ic sm")}</span><span>Off</span></button>
+        <button type="button" class="ripple" data-value="focused"><span class="check-ic">${svg("check", "ic sm")}</span><span>Focused</span></button>
+        <button type="button" class="ripple" data-value="aggressive"><span class="check-ic">${svg("check", "ic sm")}</span><span>Aggressive</span></button>
+        <button type="button" class="ripple" data-value="full"><span class="check-ic">${svg("check", "ic sm")}</span><span>Full</span></button>
+      </div>
+      <div style="margin-top:12px"><button type="button" class="chip-btn ripple" id="viewTermsBtn">${svg("info", "ic sm")} View terms of use</button></div>
     </div>
 
     <div class="card">
@@ -840,6 +958,21 @@ const HTML = `<!doctype html>
     <div class="dialog-actions">
       <button type="button" class="chip-btn ripple" id="maxCancelBtn">Cancel</button>
       <button type="button" class="chip-btn ripple dlg-confirm" id="maxConfirmBtn" disabled>Confirm &amp; scan</button>
+    </div>
+  </div>
+</div>
+<div class="dialog-backdrop" id="termsDialog" hidden>
+  <div class="dialog" role="alertdialog" aria-labelledby="termsTitle" aria-describedby="termsBody" style="max-width:540px">
+    <h2 id="termsTitle">Terms of use</h2>
+    <div id="termsBody" style="max-height:46vh;overflow:auto;font-size:13px;line-height:1.6;color:var(--on-surface-variant)">
+      <p><b>LabScope is a research and educational instrument only.</b> It exists for learning, authorised lab work, CTF practice and defensive security research.</p>
+      <p>You may only scan, test, brute-force or attack systems that you <b>own</b> or have <b>explicit written permission</b> to assess. Scanning, probing or exploiting third-party systems without authorisation is illegal in most jurisdictions.</p>
+      <p>The owner(s) and redistributor(s) of this software are <b>not responsible</b> for any causes, damage, incidents, abuse or legal consequences arising from what you commit against systems you do not own, nor for any misuse of this tool. You use this application <b>entirely at your own risk</b> and are solely responsible for your actions and for complying with all applicable local, national and international laws.</p>
+      <p>The built-in brute-force, attack, payload and hacker features exist strictly for authorised lab/CTF environments and detection engineering. By continuing you confirm that you accept these terms in full and will use LabScope only for lawful, authorised purposes.</p>
+    </div>
+    <div class="dialog-actions" style="justify-content:space-between">
+      <button type="button" class="chip-btn ripple" id="termsDeclineBtn">I do not agree</button>
+      <button type="button" class="dlg-confirm ripple" id="termsAgreeBtn">I understand and agree</button>
     </div>
   </div>
 </div>
@@ -1139,6 +1272,7 @@ function snack(msg){
 function setScanning(on){
   state.scanning = on;
   $("scanBtn").disabled = on;
+  $("scanBtn").classList.toggle("spinning", !!on);
   $("scanBtnTxt").textContent = on ? "Scanning…" : (state.hack !== "off" ? "Run autonomous hack" : "Scan target");
   $("effortBar").disabled = on;
   $("progressWrap").style.display = on ? "block" : "none";
@@ -1187,7 +1321,11 @@ function startScan(){
     dohUrl: settings.dohUrl,
     labLoginMax: settings.labLoginMaxAttempts,
     importedFindings: attackImport ? attackImport.findings : undefined,
-    resultView: settings.resultView
+    resultView: settings.resultView,
+    techFingerprint: settings.techFingerprint, headerQuality: settings.headerQuality, mixedContent: settings.mixedContent,
+    errorHandling: settings.errorHandling, openRedirect: settings.openRedirect, hostInjection: settings.hostInjection,
+    dirListing: settings.dirListing, wellKnown: settings.wellKnown, emailSec: settings.emailSec,
+    dnsSecurity: settings.dnsSecurity, serviceExposure: settings.serviceExposure, certIntel: settings.certIntel, tlsDeep: settings.tlsDeep
   };
   fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
     .then(function(res){
@@ -1212,7 +1350,7 @@ function startScan(){
 }
 function handle(ev){
   if (ev.type === "step"){ addStep(ev.msg); }
-  else if (ev.type === "done"){ state.done = ev; renderDone(ev); setScanning(false); }
+  else if (ev.type === "done"){ state.done = ev; renderDone(ev); setScanning(false); if (settings.autoDownloadReport && $("mdBtn")) $("mdBtn").click(); }
   else if (ev.type === "error"){ snack("Error: " + (ev.message || "failed")); setScanning(false); }
 }
 var SEV_ICON = { PASS:"check_circle", WARN:"warning", FAIL:"error", INFO:"info" };
@@ -1453,6 +1591,40 @@ function applySettingsUI(){
   var cR = $("cooldownRange"); if (cR) cR.value = String(settings.scanCooldownSec);
   var cV = $("cooldownVal"); if (cV) cV.textContent = settings.scanCooldownSec + " s";
   paintSwitch($("toolLlm"), settings.llmResearch);
+  paintSwitch($("toolTechFp"), settings.techFingerprint);
+  paintSwitch($("toolCertIntel"), settings.certIntel);
+  paintSwitch($("toolTlsDeep"), settings.tlsDeep);
+  paintSwitch($("toolHeaderQ"), settings.headerQuality);
+  paintSwitch($("toolEmailSec"), settings.emailSec);
+  paintSwitch($("toolDnsSec"), settings.dnsSecurity);
+  paintSwitch($("toolSvcExp"), settings.serviceExposure);
+  paintSwitch($("toolDirList"), settings.dirListing);
+  paintSwitch($("toolWellKnown"), settings.wellKnown);
+  paintSwitch($("toolOpenRedir"), settings.openRedirect);
+  paintSwitch($("toolHostInj"), settings.hostInjection);
+  paintSwitch($("toolMixed"), settings.mixedContent);
+  paintSwitch($("toolErrVerb"), settings.errorHandling);
+  paintSwitch($("setAmoledSwitch"), settings.amoledBlack);
+  paintSwitch($("setDensitySwitch"), settings.uiDensity === "compact");
+  paintSwitch($("setMotionSwitch"), settings.reduceMotion);
+  paintSwitch($("setHdrAutoSwitch"), settings.headerAutoCollapse !== false);
+  paintSwitch($("setToolsOpenSwitch"), settings.toolsDefaultOpen);
+  paintSwitch($("setAutoDlSwitch"), settings.autoDownloadReport);
+  paintSeg("hackDefaultSeg", settings.defaultHackMode || "off");
+  applyLook();
+  var tco = $("toolsCard");
+  if (tco) {
+    var wantOpen = !!settings.toolsDefaultOpen;
+    tco.classList.toggle("open", wantOpen);
+    var hh = tco.querySelector("h2"); if (hh) hh.setAttribute("aria-expanded", wantOpen ? "true" : "false");
+  }
+  if (state.hack === "off" && settings.defaultHackMode && settings.defaultHackMode !== "off") {
+    state.hack = settings.defaultHackMode;
+    paintSeg("hackModeSeg", state.hack);
+    var hw = $("hackToolsWrap"); if (hw) hw.style.display = "";
+    var stx = $("scanBtnTxt"); if (stx && !state.scanning) stx.textContent = "Run autonomous hack";
+  }
+  showTerms(false);
   paintSwitch($("setLlmSwitch"), settings.llmResearch);
   updateLlmModeUI();
   renderLlmPool();
@@ -1668,6 +1840,47 @@ loadHistoryUI();
 bindTool("toolReverse", "reverseEngineering");
 bindTool("toolAiAttack", "aiAttack");
 bindTool("toolLlm", "llmResearch", "setLlmSwitch");
+bindTool("toolTechFp", "techFingerprint");
+bindTool("toolCertIntel", "certIntel");
+bindTool("toolTlsDeep", "tlsDeep");
+bindTool("toolHeaderQ", "headerQuality");
+bindTool("toolEmailSec", "emailSec");
+bindTool("toolDnsSec", "dnsSecurity");
+bindTool("toolSvcExp", "serviceExposure");
+bindTool("toolDirList", "dirListing");
+bindTool("toolWellKnown", "wellKnown");
+bindTool("toolOpenRedir", "openRedirect");
+bindTool("toolHostInj", "hostInjection");
+bindTool("toolMixed", "mixedContent");
+bindTool("toolErrVerb", "errorHandling");
+bindSwitch("setAmoledSwitch", function(on){ settings.amoledBlack = on; applyLook(); saveSettings(); });
+bindSwitch("setDensitySwitch", function(on){ settings.uiDensity = on ? "compact" : "comfortable"; applyLook(); saveSettings(); });
+bindSwitch("setMotionSwitch", function(on){ settings.reduceMotion = on; applyLook(); saveSettings(); });
+bindSwitch("setHdrAutoSwitch", function(on){ settings.headerAutoCollapse = on; saveSettings(); });
+bindSwitch("setToolsOpenSwitch", function(on){ settings.toolsDefaultOpen = on; saveSettings(); });
+bindSwitch("setAutoDlSwitch", function(on){ settings.autoDownloadReport = on; saveSettings(); });
+bindSeg("hackDefaultSeg", function(v){ settings.defaultHackMode = v || "off"; saveSettings(); });
+function applyLook(){
+  document.documentElement.classList.toggle("amoled", !!settings.amoledBlack);
+  document.body.classList.toggle("density-compact", settings.uiDensity === "compact");
+  document.body.classList.toggle("reduce-motion", !!settings.reduceMotion);
+}
+function showTerms(recheck){
+  var dlg = $("termsDialog"); if (!dlg) return;
+  var agreed = false;
+  try { agreed = localStorage.getItem("labscope.terms") === "1"; } catch (e) {}
+  if (!agreed) agreed = !!settings.termsAgreed;
+  if (agreed && !recheck) { dlg.hidden = true; return; }
+  dlg.hidden = false;
+}
+$("viewTermsBtn").addEventListener("click", function(){ showTerms(true); });
+$("termsAgreeBtn").addEventListener("click", function(){
+  settings.termsAgreed = true; saveSettings();
+  try { localStorage.setItem("labscope.terms", "1"); } catch (e) {}
+  $("termsDialog").hidden = true;
+  snack("Terms accepted \u2014 use LabScope only on systems you own or are authorised to test.");
+});
+$("termsDeclineBtn").addEventListener("click", function(){ snack("You must agree to the terms to use LabScope."); });
 /* ---------- mode (Auto / Attack) + report import ---------- */
 var attackImport = null;
 function normSevClient(s){ var u = String(s || "INFO").toUpperCase(); return u === "WARNING" ? "WARN" : u; }
@@ -1989,8 +2202,12 @@ window.addEventListener("scroll", function(){
   requestAnimationFrame(function(){
     barTicking = false;
     var y = window.scrollY || 0;
-    if (!barCompact && y > 140) { barCompact = true; $("appbar").classList.add("compact"); }
-    else if (barCompact && y < 40) { barCompact = false; $("appbar").classList.remove("compact"); }
+    if (settings.headerAutoCollapse === false) {
+      if (barCompact) { barCompact = false; $("appbar").classList.remove("compact"); }
+    } else {
+      if (!barCompact && y > 140) { barCompact = true; $("appbar").classList.add("compact"); }
+      else if (barCompact && y < 40) { barCompact = false; $("appbar").classList.remove("compact"); }
+    }
   });
 }, { passive:true });
 document.addEventListener("pointerdown", function(e){
@@ -2390,6 +2607,19 @@ function startUi(port = 8790) {
                         o.reverse = has("re");
                         o.payloadLab = has("re");
                         o.llmResearch = has("llm");
+                        o.techFingerprint = has("web");
+                        o.headerQuality = has("web");
+                        o.mixedContent = has("web");
+                        o.errorHandling = has("web");
+                        o.openRedirect = has("web");
+                        o.hostInjection = has("web");
+                        o.dirListing = has("web");
+                        o.wellKnown = has("recon");
+                        o.emailSec = has("recon");
+                        o.dnsSecurity = has("recon");
+                        o.certIntel = has("recon");
+                        o.tlsDeep = has("recon");
+                        o.serviceExposure = has("cloud");
                     }
                     return o;
                 };
@@ -2409,6 +2639,19 @@ function startUi(port = 8790) {
                     subdomains: opts.subdomains === undefined ? cfg.subdomains : !!opts.subdomains,
                     paths: opts.paths === undefined ? cfg.paths : !!opts.paths,
                     whois: opts.whois === undefined ? cfg.whoisGeo : !!opts.whois,
+                    techFingerprint: opts.techFingerprint === undefined ? cfg.techFingerprint : !!opts.techFingerprint,
+                    headerQuality: opts.headerQuality === undefined ? cfg.headerQuality : !!opts.headerQuality,
+                    mixedContent: opts.mixedContent === undefined ? cfg.mixedContent : !!opts.mixedContent,
+                    errorHandling: opts.errorHandling === undefined ? cfg.errorHandling : !!opts.errorHandling,
+                    openRedirect: opts.openRedirect === undefined ? cfg.openRedirect : !!opts.openRedirect,
+                    hostInjection: opts.hostInjection === undefined ? cfg.hostInjection : !!opts.hostInjection,
+                    dirListing: opts.dirListing === undefined ? cfg.dirListing : !!opts.dirListing,
+                    wellKnown: opts.wellKnown === undefined ? cfg.wellKnown : !!opts.wellKnown,
+                    emailSec: opts.emailSec === undefined ? cfg.emailSec : !!opts.emailSec,
+                    dnsSecurity: opts.dnsSecurity === undefined ? cfg.dnsSecurity : !!opts.dnsSecurity,
+                    serviceExposure: opts.serviceExposure === undefined ? cfg.serviceExposure : !!opts.serviceExposure,
+                    certIntel: opts.certIntel === undefined ? cfg.certIntel : !!opts.certIntel,
+                    tlsDeep: opts.tlsDeep === undefined ? cfg.tlsDeep : !!opts.tlsDeep,
                     tls: opts.tls === undefined ? cfg.tlsAudit : !!opts.tls,
                     deepHttp: opts.deepHttp === undefined ? cfg.deepHttp : !!opts.deepHttp,
                     exposureProbes: opts.exposureProbes === undefined ? cfg.exposureProbes : !!opts.exposureProbes,

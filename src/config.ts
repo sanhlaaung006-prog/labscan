@@ -46,6 +46,29 @@ export interface LabConfig {
   labLoginMaxAttempts: number; // cap on lab-login attempts per run (10..250; effort still scales below it)
   maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
   resultView: ResultView; // UI: how results are shown first
+  // Toolchain toggles (v16.2): one per new toolchain module.
+  techFingerprint: boolean;
+  headerQuality: boolean;
+  mixedContent: boolean;
+  errorHandling: boolean;
+  openRedirect: boolean;
+  hostInjection: boolean;
+  dirListing: boolean;
+  wellKnown: boolean;
+  emailSec: boolean;
+  dnsSecurity: boolean;
+  serviceExposure: boolean;
+  certIntel: boolean;
+  tlsDeep: boolean;
+  // Interface customisation (v16.2).
+  amoledBlack: boolean; // dark theme becomes pure black (AMOLED)
+  uiDensity: "comfortable" | "compact"; // card density
+  reduceMotion: boolean; // disable animations/transitions
+  headerAutoCollapse: boolean; // compact the header on scroll
+  toolsDefaultOpen: boolean; // Tools card starts expanded
+  defaultHackMode: "off" | "focused" | "aggressive" | "full"; // AutoHack card default
+  autoDownloadReport: boolean; // auto-download .md after a scan
+  termsAgreed: boolean; // first-run terms dialog acknowledged
 }
 
 export const DEFAULT_CONFIG: LabConfig = {
@@ -83,6 +106,27 @@ export const DEFAULT_CONFIG: LabConfig = {
   labLoginMaxAttempts: 250,
   maxConfirmed: false,
   resultView: "both",
+  techFingerprint: true,
+  headerQuality: true,
+  mixedContent: true,
+  errorHandling: true,
+  openRedirect: true,
+  hostInjection: true,
+  dirListing: true,
+  wellKnown: true,
+  emailSec: true,
+  dnsSecurity: true,
+  serviceExposure: true,
+  certIntel: true,
+  tlsDeep: true,
+  amoledBlack: false,
+  uiDensity: "comfortable",
+  reduceMotion: false,
+  headerAutoCollapse: true,
+  toolsDefaultOpen: false,
+  defaultHackMode: "off",
+  autoDownloadReport: false,
+  termsAgreed: false,
 };
 
 export function configPath(): string {
@@ -117,7 +161,9 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
-  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed"] as const) {
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed",
+    "techFingerprint", "headerQuality", "mixedContent", "errorHandling", "openRedirect", "hostInjection", "dirListing", "wellKnown", "emailSec", "dnsSecurity", "serviceExposure", "certIntel", "tlsDeep",
+    "amoledBlack", "reduceMotion", "headerAutoCollapse", "toolsDefaultOpen", "autoDownloadReport", "termsAgreed"] as const) {
     if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   }
   if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto") out.proxyMode = r.proxyMode;
@@ -136,6 +182,8 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
   if (!Number.isNaN(lni)) out.llmNextIndex = Math.min(11, Math.max(0, lni));
   const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
   if (!Number.isNaN(lma)) out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
+  if (r.uiDensity === "comfortable" || r.uiDensity === "compact") out.uiDensity = r.uiDensity;
+  if (r.defaultHackMode === "off" || r.defaultHackMode === "focused" || r.defaultHackMode === "aggressive" || r.defaultHackMode === "full") out.defaultHackMode = r.defaultHackMode;
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
     out.resultView = r.resultView;
   }

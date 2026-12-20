@@ -45,6 +45,19 @@ const cloudsec = __importStar(require("./cloudsec"));
 const payloadlab = __importStar(require("./payloadlab"));
 const aianalyst = __importStar(require("./aianalyst"));
 const attacks = __importStar(require("./attacks"));
+const techfingerprint = __importStar(require("./techfingerprint"));
+const headerquality = __importStar(require("./headerquality"));
+const mixedcontent = __importStar(require("./mixedcontent"));
+const errorhandling = __importStar(require("./errorhandling"));
+const openredirect = __importStar(require("./openredirect"));
+const hostinjection = __importStar(require("./hostinjection"));
+const dirlisting = __importStar(require("./dirlisting"));
+const wellknown = __importStar(require("./wellknown"));
+const emailsec = __importStar(require("./emailsec"));
+const dnssecurity = __importStar(require("./dnssecurity"));
+const serviceexposure = __importStar(require("./serviceexposure"));
+const certintel = __importStar(require("./certintel"));
+const tlsdeep = __importStar(require("./tlsdeep"));
 const brute = __importStar(require("./brute"));
 const operator_1 = require("./operator");
 const device_1 = require("./device");
@@ -552,6 +565,105 @@ async function runScan(opts, r, step) {
             }
             catch (e) {
                 r.info("Advanced attacks", "Suite failed", String(e));
+            }
+        }
+        const webCtx = { baseUrl, target: target.display, authorised: opts.authorised, effort: opts.effort };
+        if (opts.techFingerprint !== false && opts.effort >= 1) {
+            step("technology fingerprint");
+            try {
+                await techfingerprint.runTechFingerprint(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Technology fingerprint", "Suite failed", String(e));
+            }
+        }
+        if (opts.headerQuality !== false && opts.effort >= 1) {
+            step("header strength audit");
+            try {
+                await headerquality.runHeaderQuality(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Header strength", "Suite failed", String(e));
+            }
+        }
+        if (opts.mixedContent !== false && opts.effort >= 1) {
+            step("mixed content & error verbosity");
+            try {
+                await mixedcontent.runMixedContent(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+                await errorhandling.runErrorHandling(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Mixed content / errors", "Suite failed", String(e));
+            }
+        }
+        if (opts.openRedirect !== false && opts.effort >= 1.2) {
+            step("open redirect & host injection");
+            try {
+                await openredirect.runOpenRedirect(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+                await hostinjection.runHostInjection(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Redirect / host injection", "Suite failed", String(e));
+            }
+        }
+        if (opts.effort >= 1) {
+            if (opts.dirListing !== false) {
+                step("directory listing & well-known");
+                try {
+                    await dirlisting.runDirListing(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+                    await wellknown.runWellKnown(webCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+                }
+                catch (e) {
+                    r.info("Directory listing / well-known", "Suite failed", String(e));
+                }
+            }
+        }
+    }
+    {
+        const netCtx = { baseUrl: baseUrl || `http://${target.host}`, target: target.display, host: target.host, domain: target.host, servername: target.host, authorised: opts.authorised, effort: opts.effort };
+        if (opts.emailSec !== false && opts.effort >= 1) {
+            step("email security (SPF/DMARC/DKIM)");
+            try {
+                await emailsec.runEmailSec(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Email security", "Suite failed", String(e));
+            }
+        }
+        if (opts.dnsSecurity !== false && opts.effort >= 1) {
+            step("DNS security (AXFR/resolver)");
+            try {
+                await dnssecurity.runDnsSecurity(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("DNS security", "Suite failed", String(e));
+            }
+        }
+        if (opts.serviceExposure !== false && opts.effort >= 1.2) {
+            step("service exposure probes");
+            try {
+                await serviceexposure.runServiceExposure(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Service exposure", "Suite failed", String(e));
+            }
+        }
+        if (opts.certIntel !== false && opts.effort >= 1) {
+            step("certificate intelligence");
+            try {
+                await certintel.runCertIntel(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("Certificate intelligence", "Suite failed", String(e));
+            }
+        }
+        if (opts.tlsDeep !== false && opts.effort >= 1.5) {
+            step("TLS protocol matrix");
+            try {
+                await tlsdeep.runTlsDeep(netCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+            }
+            catch (e) {
+                r.info("TLS protocol matrix", "Suite failed", String(e));
             }
         }
     }

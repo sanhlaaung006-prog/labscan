@@ -40,6 +40,19 @@ interface Args {
   payloadLab: boolean;
   attacks: boolean;
   autoHack?: string;
+  techFingerprint: boolean;
+  headerQuality: boolean;
+  mixedContent: boolean;
+  errorHandling: boolean;
+  openRedirect: boolean;
+  hostInjection: boolean;
+  dirListing: boolean;
+  wellKnown: boolean;
+  emailSec: boolean;
+  dnsSecurity: boolean;
+  serviceExposure: boolean;
+  certIntel: boolean;
+  tlsDeep: boolean;
   exposureProbes: boolean;
   smartProbes: boolean;
   activeProbes: boolean;
@@ -136,6 +149,9 @@ function parseArgs(argv: string[]): Args {
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
     exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
     webexploit: true, apitest: true, secretHunter: true, cloudSec: true, payloadLab: true, attacks: true, autoHack: undefined,
+    techFingerprint: true, headerQuality: true, mixedContent: true, errorHandling: true,
+    openRedirect: true, hostInjection: true, dirListing: true, wellKnown: true,
+    emailSec: true, dnsSecurity: true, serviceExposure: true, certIntel: true, tlsDeep: true,
     reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
     dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode, hackerMode: cfg.hackerMode,
     ui: false, uiPort: 8790,
@@ -186,6 +202,19 @@ function parseArgs(argv: string[]): Args {
       case "--autohack": a.autoHack = "full"; break;
       case "--autohack-focused": a.autoHack = "focused"; break;
       case "--autohack-aggressive": a.autoHack = "aggressive"; break;
+      case "--no-techfingerprint": a.techFingerprint = false; break;
+      case "--no-headerquality": a.headerQuality = false; break;
+      case "--no-mixedcontent": a.mixedContent = false; break;
+      case "--no-errorhandling": a.errorHandling = false; break;
+      case "--no-openredirect": a.openRedirect = false; break;
+      case "--no-hostinjection": a.hostInjection = false; break;
+      case "--no-dirlisting": a.dirListing = false; break;
+      case "--no-wellknown": a.wellKnown = false; break;
+      case "--no-emailsec": a.emailSec = false; break;
+      case "--no-dnssecurity": a.dnsSecurity = false; break;
+      case "--no-serviceexposure": a.serviceExposure = false; break;
+      case "--no-certintel": a.certIntel = false; break;
+      case "--no-tlsdeep": a.tlsDeep = false; break;
       case "--no-webexploit": a.webexploit = false; break;
       case "--no-apitest": a.apitest = false; break;
       case "--no-secrethunter": a.secretHunter = false; break;
@@ -344,6 +373,10 @@ async function main(): Promise<void> {
     paths: args.paths,
     webexploit: args.webexploit, apitest: args.apitest, secretHunter: args.secretHunter,
     cloudSec: args.cloudSec, payloadLab: args.payloadLab, attacks: args.attacks, autoHack: args.autoHack,
+    techFingerprint: args.techFingerprint, headerQuality: args.headerQuality, mixedContent: args.mixedContent,
+    errorHandling: args.errorHandling, openRedirect: args.openRedirect, hostInjection: args.hostInjection,
+    dirListing: args.dirListing, wellKnown: args.wellKnown, emailSec: args.emailSec,
+    dnsSecurity: args.dnsSecurity, serviceExposure: args.serviceExposure, certIntel: args.certIntel, tlsDeep: args.tlsDeep,
     whois: args.whois,
     tls: args.tls,
     deepHttp: args.deepHttp,
