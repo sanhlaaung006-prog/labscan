@@ -13,6 +13,8 @@
 // Settings are persisted server-side to labscan.config.json (config.ts)
 // and mirrored in localStorage for instant theme application.
 import http from "node:http";
+import { connect as netConnect } from "node:net";
+import { setProxy, getProxyUrl, maskedProxyUrl, connectViaProxy } from "./net";
 import { Report } from "./report";
 import { runScan, effortName } from "./scan";
 import type { ImportedFinding } from "./importer";
@@ -74,9 +76,9 @@ const HTML = `<!doctype html>
   .verchip{margin-left:auto;font-size:11.5px;font-weight:600;background:var(--secondary-container);
     color:var(--on-secondary-container);border-radius:99px;padding:5px 11px;white-space:nowrap}
   .page-title-wrap{max-width:880px;margin:0 auto;overflow:hidden}
-  #pageTitle{font-size:34px;line-height:1.15;font-weight:450;margin:16px 2px 2px;transition:font-size .18s ease,margin .18s ease}
+  #pageTitle{font-size:26px;line-height:1.2;font-weight:450;margin:12px 2px 2px}
   .page-sub{font-size:14px;color:var(--on-surface-variant);margin:2px 2px 8px;line-height:1.45;max-height:64px;overflow:hidden;transition:opacity .18s ease,max-height .18s ease,margin .18s ease}
-  .appbar.compact #pageTitle{font-size:21px;margin-top:8px;font-weight:550}
+  .appbar.compact #pageTitle{font-weight:550}
   .appbar.compact .page-sub{opacity:0;max-height:0;margin-top:0;margin-bottom:0}
 
   main{max-width:880px;margin:0 auto;padding:6px 16px 128px}
@@ -500,6 +502,11 @@ const HTML = `<!doctype html>
         <button type="button" class="ripple" data-value="2"><span class="check-ic">${svg("check", "ic sm")}</span><span>Medium</span></button>
         <button type="button" class="ripple" data-value="3"><span class="check-ic">${svg("check", "ic sm")}</span><span>Max</span></button>
       </div>
+      <div class="lbl">Default mode</div>
+      <div class="seg small" id="defaultModeSeg" role="group" aria-label="Default scan mode">
+        <button type="button" class="ripple" data-value="auto"><span class="check-ic">${svg("check", "ic sm")}</span><span>Auto</span></button>
+        <button type="button" class="ripple" data-value="attack"><span class="check-ic">${svg("check", "ic sm")}</span><span>Attack</span></button>
+      </div>
       <div class="row" style="margin-top:8px">
         <span class="ric">${svg("schedule")}</span>
         <div><div class="rtitle">Port timeout</div>
@@ -542,6 +549,14 @@ const HTML = `<!doctype html>
       </div>
       <div class="field-lbl">Lab credentials (one per line: user:password — blank uses the built-in list)</div>
       <textarea class="creds" id="setLoginCreds" rows="4" placeholder="admin:labpass123"></textarea>
+      <div class="row" style="margin-top:8px">
+        <span class="ric">${svg("key")}</span>
+        <div><div class="rtitle">Max login attempts</div>
+        <div class="rsub">Cap per Max/Attack run — the effort bar still scales below this.</div></div>
+        <span class="rsp valchip" id="labLoginMaxVal">250</span>
+      </div>
+      <input type="range" id="labLoginMaxRange" min="10" max="250" step="10" value="250" aria-label="Maximum lab login attempts">
+      <div class="range-ends"><span>10 · gentle</span><span>250 · full list</span></div>
       <p class="support">Auto-discovery reads the form’s real field names and POST target, so the fields above are only a fallback. Stored only in this device’s config file — use lab credentials only.</p>
     </div>
 
@@ -558,6 +573,13 @@ const HTML = `<!doctype html>
       <div class="textfield small-field"><span class="lead">${svg("dns", "ic sm")}</span>
         <input id="setProxyUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="socks5://127.0.0.1:1080 or http://host:8080"></div>
       <p class="support">HTTP, TLS, port probes, WHOIS and DNS lookups (encrypted DNS-over-HTTPS, through the proxy) tunnel through it. Raw UDP packet probes stay direct — add an OS-level VPN for total cover. Every report states which mode was effective.</p>
+      <div class="field-lbl">DNS-over-HTTPS endpoint (blank = dns.google; env LABSCAN_DOH_URL overrides)</div>
+      <div class="textfield small-field"><span class="lead">${svg("dns", "ic sm")}</span>
+        <input id="setDohUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://dns.google/resolve"></div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <button type="button" class="chip-btn ripple" id="proxyTestBtn">${svg("bolt", "ic sm")} Test proxy</button>
+        <span class="cfg-status" id="proxyTestStatus" style="margin-top:0">Tests the custom proxy URL above (in Custom mode) or Tor on 9150 (in Tor-auto mode).</span>
+      </div>
     </div>
 
     <div class="card">
@@ -645,7 +667,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, proxyMode:"off", proxyUrl:"", scanMode:"auto", maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -668,6 +690,8 @@ function sanitize(raw, base){
   if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
   if (raw.scanMode === "auto" || raw.scanMode === "attack") o.scanMode = raw.scanMode;
+  if (typeof raw.dohUrl === "string") o.dohUrl = raw.dohUrl.trim().slice(0,300);
+  var lma2 = parseInt(raw.labLoginMaxAttempts, 10); if (!isNaN(lma2)) o.labLoginMaxAttempts = Math.min(250, Math.max(10, lma2));
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
 }
@@ -782,7 +806,11 @@ var EFFORT_DESC = {
 var descTimer = null;
 function updateEffortUI(){
   var el = $("effortDesc");
-  var txt = EFFORT_DESC[effortLabel(state.effort)] || "";
+  var txt = state.mode === "attack"
+    ? (state.effort >= 2.5 ? "Attack \u00b7 Max intensity \u2014 full payloads: all ports, subdomain + path payloads, active probes, RE. No recon phases."
+      : state.effort >= 1.5 ? "Attack \u00b7 Mid intensity \u2014 priority + scaled ports, UDP, path payloads, active probes, RE. No recon phases."
+      : "Attack \u00b7 Direct strike \u2014 imported/top ports, active service + web payloads, RE. No recon phases.")
+    : (EFFORT_DESC[effortLabel(state.effort)] || "");
   if (!el || el.textContent === txt) return;
   el.classList.add("blurring");
   clearTimeout(descTimer);
@@ -940,6 +968,8 @@ function startScan(){
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
     reverse: settings.reverseEngineering, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
     mode: state.mode,
+    dohUrl: settings.dohUrl,
+    labLoginMax: settings.labLoginMaxAttempts,
     importedFindings: (state.mode === "attack" && attackImport) ? attackImport.findings : undefined,
     resultView: settings.resultView
   };
@@ -1077,7 +1107,11 @@ function applySettingsUI(){
   paintSwitch($("toolReverse"), settings.reverseEngineering);
   paintSeg("proxyModeSeg", settings.proxyMode);
   setMode(settings.scanMode || "auto", false);
+  paintSeg("defaultModeSeg", settings.scanMode || "auto");
   setVal("setProxyUrl", settings.proxyUrl);
+  setVal("setDohUrl", settings.dohUrl);
+  var lmr = $("labLoginMaxRange"); if (lmr) lmr.value = settings.labLoginMaxAttempts;
+  var lmv = $("labLoginMaxVal"); if (lmv) lmv.textContent = settings.labLoginMaxAttempts;
   setVal("setLoginUrl", settings.labLoginUrl);
   setVal("setLoginUserField", settings.labLoginUserField);
   setVal("setLoginPassField", settings.labLoginPassField);
@@ -1106,6 +1140,17 @@ bindSeg("defaultEffortSeg", function(v){
   saveSettings();
 });
 bindSeg("proxyModeSeg", function(v){ settings.proxyMode = v; saveSettings(); });
+bindSeg("defaultModeSeg", function(v){ setMode(v, true); });
+$("setDohUrl").addEventListener("input", function(){ settings.dohUrl = this.value.trim(); saveSettings(); });
+$("labLoginMaxRange").addEventListener("input", function(){ settings.labLoginMaxAttempts = parseInt(this.value, 10); $("labLoginMaxVal").textContent = this.value; saveSettings(); });
+$("proxyTestBtn").addEventListener("click", function(){
+  var st = $("proxyTestStatus");
+  st.textContent = "Testing\u2026";
+  fetch("/proxy-test", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ mode: settings.proxyMode, url: settings.proxyUrl }) })
+    .then(function(r){ return r.json(); })
+    .then(function(j){ st.textContent = j.ok ? ("Proxy OK \u2014 " + j.detail) : ("Proxy failed \u2014 " + j.detail); })
+    .catch(function(){ st.textContent = "Proxy test request failed."; });
+});
 $("setProxyUrl").addEventListener("input", function(){ settings.proxyUrl = this.value.trim(); saveSettings(); });
 bindSeg("resultViewSeg", function(v){
   settings.resultView = v; saveSettings();
@@ -1154,6 +1199,8 @@ function setMode(m, save){
     ? "Attack — straight to advanced methods. Import a report to target its findings first, or attack as-is."
     : "Auto — recon first, then vulnerability tests, attacking in the late stage like a senior operator.";
   if (!state.scanning) $("scanBtnTxt").textContent = state.mode === "attack" ? "Attack target" : "Scan target";
+  if (typeof paintSeg === "function") paintSeg("defaultModeSeg", state.mode);
+  updateEffortUI();
   if (save) { settings.scanMode = state.mode; saveSettings(); }
 }
 document.querySelectorAll(".mode-btn").forEach(function(b){
@@ -1306,8 +1353,16 @@ function setView(name){
 document.querySelectorAll(".navinner button").forEach(function(b){
   b.addEventListener("click", function(){ setView(b.getAttribute("data-nav")); });
 });
+var barCompact = false, barTicking = false;
 window.addEventListener("scroll", function(){
-  $("appbar").classList.toggle("compact", window.scrollY > 36);
+  if (barTicking) return;
+  barTicking = true;
+  requestAnimationFrame(function(){
+    barTicking = false;
+    var y = window.scrollY || 0;
+    if (!barCompact && y > 140) { barCompact = true; $("appbar").classList.add("compact"); }
+    else if (barCompact && y < 40) { barCompact = false; $("appbar").classList.remove("compact"); }
+  });
 }, { passive:true });
 document.addEventListener("pointerdown", function(e){
   var el = e.target.closest ? e.target.closest(".ripple") : null;
@@ -1409,6 +1464,57 @@ export function startUi(port = 8790): void {
         .catch(() => { if (!res.headersSent) json(res, 400, { error: "bad request" }); });
       return;
     }
+    if (req.method === "POST" && url === "/proxy-test") {
+      readBody(req, 20_000)
+        .then(async (body) => {
+          let parsed: Record<string, unknown> = {};
+          try {
+            parsed = JSON.parse(body || "{}") as Record<string, unknown>;
+          } catch {
+            json(res, 400, { error: "bad json" });
+            return;
+          }
+          const mode = String(parsed.mode ?? "off");
+          const t0 = Date.now();
+          try {
+            if (mode === "tor-auto") {
+              const listening = await new Promise<boolean>((resolve) => {
+                const s = netConnect({ host: "127.0.0.1", port: 9150, timeout: 1500 });
+                s.once("connect", () => { s.destroy(); resolve(true); });
+                s.once("error", () => resolve(false));
+                s.once("timeout", () => { s.destroy(); resolve(false); });
+              });
+              json(res, 200, listening
+                ? { ok: true, detail: `Tor SOCKS listening on 127.0.0.1:9150 (${Date.now() - t0} ms)` }
+                : { ok: false, detail: "Tor SOCKS not listening on 9150 \u2014 tor-auto will start the tor binary if installed" });
+              return;
+            }
+            const urlStr = typeof parsed.url === "string" ? parsed.url.trim() : "";
+            const prev = getProxyUrl();
+            if (!setProxy(urlStr || null)) {
+              json(res, 200, { ok: false, detail: "invalid proxy URL (use socks5://host:port or http://host:port)" });
+              return;
+            }
+            try {
+              const sock = await connectViaProxy("example.com", 80);
+              const head = await new Promise<string>((resolve, reject) => {
+                const to = setTimeout(() => reject(new Error("read timeout")), 6000);
+                sock.once("data", (d: Buffer) => { clearTimeout(to); resolve(d.toString("latin1").slice(0, 60).replace(/\s+/g, " ").trim()); });
+                sock.once("error", (e) => { clearTimeout(to); reject(e); });
+                sock.write("GET / HTTP/1.0\r\nHost: example.com\r\n\r\n");
+              });
+              try { sock.destroy(); } catch { /* ignore */ }
+              json(res, 200, { ok: true, detail: `${maskedProxyUrl()} reached example.com:80 (${Date.now() - t0} ms) \u2014 ${head.slice(0, 40)}` });
+            } finally {
+              setProxy(prev);
+            }
+          } catch (e) {
+            json(res, 200, { ok: false, detail: String((e as Error)?.message ?? e).slice(0, 160) });
+          }
+        })
+        .catch(() => { if (!res.headersSent) json(res, 400, { error: "bad request" }); });
+      return;
+    }
     if (req.method === "POST" && url === "/scan") {
       readBody(req, 2_000_000)
         .then(async (body) => {
@@ -1478,6 +1584,8 @@ export function startUi(port = 8790): void {
                 proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
                 mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",
                 importedFindings: sanitizeImported(opts.importedFindings),
+                dohUrl: str(opts.dohUrl, 300, "") || cfg.dohUrl || undefined,
+                labLoginMax: (() => { const v = parseInt(String(opts.labLoginMax ?? cfg.labLoginMaxAttempts), 10); return Number.isNaN(v) ? cfg.labLoginMaxAttempts : Math.min(250, Math.max(10, v)); })(),
               },
               r,
               (msg) => send({ type: "step", msg }),

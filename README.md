@@ -401,3 +401,34 @@ animated 34→21px and the subtitle snapped shut. The bar is now solid, gains
 a hairline border + shadow when compact, and title/subtitle animations are
 synced at 0.18s (subtitle collapses via max-height) — no more see-through
 overlap while scrolling.
+
+## v9 — Header de-glitch, Attack-mode effort (no recon), more Settings
+
+**Header glitch fixed for good.** The \"Scan a target\" / Settings title no
+longer morphs size while scrolling (fixed 26px in both states), and the
+compact toggle uses hysteresis (compacts past 140px, releases below 40px,
+rAF-throttled) — no threshold flicker at any scale, on both screens.
+
+**Attack-mode effort now means attack intensity, not recon coverage.**
+Attack mode skips recon entirely: no DNS record sweep, no WHOIS/geo, no
+TLS audit, no exposure/operator recon probes (a \"Recon skipped\" line is
+logged in the Attack plan). The effort bar instead scales only offensive
+weight — port coverage, UDP packet probes (from 1.3), active service/web
+payloads, RE depth, and the brute wordlists (subdomain + path payloads
+ramp in at 1.5+, full lists at 3.0). The effort description text switches
+per mode in the UI (\"Direct strike\" → \"Mid intensity\" → \"Max intensity —
+full payloads … No recon phases\").
+
+**More Settings (all persisted, all wired in):**
+
+- **Default mode (Auto/Attack)** in Scan defaults — two-way synced with
+  the top slide switch; either one updates the other and `scanMode`.
+- **Max login attempts** slider (10–250) in Lab logins — caps the
+  lab-login credential run; the effort bar still scales below the cap
+  (`labLoginMaxAttempts`, CLI `--lab-login-max`).
+- **DNS-over-HTTPS endpoint** in Anonymity — overrides the proxy-mode DNS
+  endpoint (`dohUrl`, CLI `--doh-url`; env `LABSCAN_DOH_URL` still wins).
+- **Test proxy** button in Anonymity — actually dials out through the
+  custom proxy (SOCKS5/HTTP CONNECT → example.com:80) or checks Tor on
+  9150, and reports the result inline (`POST /proxy-test`); the live
+  proxy setting is restored afterwards.

@@ -338,8 +338,15 @@ async function proxyFetchOnce(url: URL, method: string, body: string | undefined
 
 const DOH_TYPE_CODES: Record<string, number> = { A: 1, NS: 2, CNAME: 5, PTR: 12, MX: 15, TXT: 16, AAAA: 28 };
 
+let dohOverride = "";
+
+/** Set the DoH endpoint from config/settings (env LABSCAN_DOH_URL still wins). */
+export function setDohUrl(u: string): void {
+  dohOverride = (u || "").trim();
+}
+
 function dohBase(): string {
-  return (process.env.LABSCAN_DOH_URL || "https://dns.google/resolve").replace(/\/+$/, "");
+  return (process.env.LABSCAN_DOH_URL || dohOverride || "https://dns.google/resolve").replace(/\/+$/, "");
 }
 
 /**

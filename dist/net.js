@@ -10,6 +10,7 @@ exports.getProxyUrl = getProxyUrl;
 exports.maskedProxyUrl = maskedProxyUrl;
 exports.connectViaProxy = connectViaProxy;
 exports.proxyFetch = proxyFetch;
+exports.setDohUrl = setDohUrl;
 exports.dohResolve = dohResolve;
 exports.resolveAll = resolveAll;
 exports.lookupAll = lookupAll;
@@ -405,8 +406,13 @@ async function proxyFetchOnce(url, method, body, init) {
 }
 // ---------------- DNS-over-HTTPS (used when a proxy is active) ----------------
 const DOH_TYPE_CODES = { A: 1, NS: 2, CNAME: 5, PTR: 12, MX: 15, TXT: 16, AAAA: 28 };
+let dohOverride = "";
+/** Set the DoH endpoint from config/settings (env LABSCAN_DOH_URL still wins). */
+function setDohUrl(u) {
+    dohOverride = (u || "").trim();
+}
 function dohBase() {
-    return (process.env.LABSCAN_DOH_URL || "https://dns.google/resolve").replace(/\/+$/, "");
+    return (process.env.LABSCAN_DOH_URL || dohOverride || "https://dns.google/resolve").replace(/\/+$/, "");
 }
 /**
  * Resolve via DNS-over-HTTPS through the proxy tunnel (proxyFetch), so DNS

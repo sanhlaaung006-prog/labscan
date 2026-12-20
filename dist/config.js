@@ -35,6 +35,8 @@ exports.DEFAULT_CONFIG = {
     proxyMode: "off",
     proxyUrl: "",
     scanMode: "auto",
+    dohUrl: "",
+    labLoginMaxAttempts: 250,
     maxConfirmed: false,
     resultView: "both",
 };
@@ -90,6 +92,11 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
     if (r.scanMode === "auto" || r.scanMode === "attack")
         out.scanMode = r.scanMode;
+    if (typeof r.dohUrl === "string")
+        out.dohUrl = r.dohUrl.trim().slice(0, 300);
+    const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
+    if (!Number.isNaN(lma))
+        out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
     if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
         out.resultView = r.resultView;
     }

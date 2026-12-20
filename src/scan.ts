@@ -35,6 +35,8 @@ export interface ScanOptions {
   proxyUrl?: string;
   mode?: "auto" | "attack"; // auto: recon -> tests -> late attack; attack: advanced methods first
   importedFindings?: ImportedFinding[]; // attack mode: findings targeted from an imported report
+  dohUrl?: string; // DoH endpoint override for proxy-mode DNS (config dohUrl)
+  labLoginMax?: number; // cap on lab-login attempts (config labLoginMaxAttempts)
 }
 
 export interface Target {
@@ -262,6 +264,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   // ---- 0a. Anonymity: automatic proxy/VPN when the run starts ----
   const fileCfg = loadConfig();
   const pxMode: ProxyMode = opts.proxyMode ?? fileCfg.proxyMode;
+  netx.setDohUrl(opts.dohUrl ?? fileCfg.dohUrl ?? "");
   if (pxMode !== "off") {
     step("anonymity: starting proxy/VPN");
     const px = await ensureProxy({ mode: pxMode, url: opts.proxyUrl ?? fileCfg.proxyUrl });
@@ -278,7 +281,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   else r.info("Device", "External packet tools", "none found (nmap/tcpdump/tshark) — built-in TCP/UDP techniques in use");
 
   // ---- 1. DNS ----
-  step("DNS records");
+  step(isAttack ? "resolving target (attack)" : "DNS records");
   let dnsInfo: netx.DnsInfo;
   if (target.isIp) {
     const rev = await netx.resolveAll(target.host).catch(() => null);
@@ -289,6 +292,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     dnsInfo = await netx.resolveAll(target.host);
   }
   const DNS = "DNS";
+  if (!isAttack) {
   if (!target.isIp) {
     if (dnsInfo.a.length) r.info(DNS, "A records", dnsInfo.a.join(", "));
     if (dnsInfo.aaaa.length) r.info(DNS, "AAAA records", dnsInfo.aaaa.join(", "));
@@ -323,6 +327,8 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     r.info(DNS, "TXT records", txt.join(" | ").slice(0, 300));
   }
 
+  }
+
   const ips: string[] = [...dnsInfo.a, ...dnsInfo.aaaa];
   if (!ips.length && !target.isIp) ips.push(...(await netx.lookupAll(target.host)));
   facts.ips = ips;
@@ -335,7 +341,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   const ip = ips[0];
 
   // ---- 2. WHOIS + geo ----
-  if (opts.whois === false) {
+  if (isAttack) {
+    // Attack mode: no WHOIS/geo recon (see strike plan).
+  } else if (opts.whois === false) {
     r.info("WHOIS", "WHOIS + IP info skipped", "disabled in tools/settings");
   } else {
     step("WHOIS + IP info");
@@ -357,6 +365,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       r.info("Attack plan", "No imported report", "advanced methods run against the target as-is");
     }
     attackPlan.steps.slice(0, 6).forEach((s2, i) => r.info("Attack plan", `Step ${i + 1}`, s2));
+    r.info("Attack plan", "Recon skipped", "no DNS/WHOIS/TLS-audit/exposure phases \u2014 effort scales attack payloads + RE only");
     if (attackPlan.ports.length) r.info("Attack plan", "Priority ports from report", attackPlan.ports.join(", "));
   }
 
@@ -385,7 +394,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   }
 
   // ---- 3b. Packet-level UDP scan (connected-UDP; works without root) ----
-  if (opts.udp !== false && opts.effort >= 1.5) {
+  if (opts.udp !== false && opts.effort >= (isAttack ? 1.3 : 1.5)) {
     step(`UDP packet scan (${ip})`);
     const udpRes = await packets.udpScan(ip);
     let udpOpen = 0;
@@ -411,9 +420,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   if (scheme) {
     const defPort = scheme === "https" ? 443 : 80;
     baseUrl = `${scheme}://${hostForUrl(target.host)}${port === defPort ? "" : ":" + port}`;
-    const out = await httpx.httpAudit(r, scheme, target.host, port, opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
-    if (scheme === "https" && opts.tls !== false) await httpx.tlsAudit(r, target.host, port);
-    else if (scheme === "https") r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
+    const out = await httpx.httpAudit(isAttack ? new Report() : r, scheme, target.host, port, isAttack ? 1 : opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
+    if (scheme === "https" && opts.tls !== false && !isAttack) await httpx.tlsAudit(r, target.host, port);
+    else if (scheme === "https" && !isAttack) r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
     if (out) {
       baseUrl = out.finalUrl.replace(/\/+$/, "");
       facts.httpFinalUrl = out.finalUrl;
@@ -425,12 +434,12 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       isIp: !!target.isIp,
       baseUrl: out ? baseUrl : null,
       openPorts: facts.openPorts,
-      smartProbesEnabled: opts.smartProbes !== false,
+      smartProbesEnabled: opts.smartProbes !== false && !isAttack,
     });
     facts.discoveredLogin = op.discoveredLogin;
     if (op.discoveredLogin) facts.loginFormUrl = op.discoveredLogin.url;
     facts.operatorActions = op.actions;
-    if (out && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
+    if (out && !isAttack && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
       step("exposure + smart follow-up probes");
       if (opts.effort >= 1.4 && opts.exposureProbes !== false) await httpx.exposureProbes(r, baseUrl);
       if (opts.smartProbes !== false && (opts.effort >= 1.6 || op.forceSmart)) await httpx.smartProbes(r, baseUrl);
@@ -442,7 +451,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       isIp: !!target.isIp,
       baseUrl: null,
       openPorts: facts.openPorts,
-      smartProbesEnabled: opts.smartProbes !== false,
+      smartProbesEnabled: opts.smartProbes !== false && !isAttack,
     });
     facts.operatorActions = op.actions;
   }
@@ -455,9 +464,13 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         "re-run with --authorised (lab/CTF or written permission only)");
     } else {
       // Continuous brute intensity: fraction of wordlists scales 2.0 -> 3.0.
-      const bruteFrac = Math.min(1, Math.max(isAttack ? 0.6 : 0, opts.effort - 2));
+      const bruteFrac = isAttack
+        ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
+        : Math.min(1, Math.max(0, opts.effort - 2));
       if (opts.subdomains === false) {
         r.info("Brute force", "Subdomain brute skipped", "disabled in settings/config");
+      } else if (isAttack && opts.effort < 1.5) {
+        r.info("Brute force", "Subdomain payloads deferred", "in Attack mode subdomain payloads ramp at effort 1.5+");
       } else if (!target.isIp) {
         const subWords = SUBDOMAINS.slice(0, Math.max(10, Math.round(bruteFrac * SUBDOMAINS.length)));
         step(`subdomain brute force (${subWords.length} of ${SUBDOMAINS.length} words)`);
@@ -484,8 +497,8 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         r.info("Brute force", "Subdomain brute skipped", "target is an IP literal");
       }
 
-      if (opts.paths === false) {
-        r.info("Brute force", "Path brute skipped", "disabled in settings/config");
+      if (opts.paths === false || (isAttack && opts.effort < 1.5)) {
+        r.info("Brute force", "Path brute skipped", isAttack && opts.paths !== false ? "in Attack mode path payloads ramp at effort 1.5+" : "disabled in settings/config");
       } else if (baseUrl) {
         const pathList = PATHS_BIG.slice(0, Math.max(10, Math.round(bruteFrac * PATHS_BIG.length)));
         step(`path brute force (${pathList.length} of ${PATHS_BIG.length} paths)`);
@@ -616,7 +629,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
             if (parsed.length) pairs = parsed;
           }
           const res = await brute.bruteLogin(loginUrl, pairs, {
-            maxAttempts: Math.min(250, Math.round(40 + bruteFrac * 210)), delayMs: 250, userField, passField,
+            maxAttempts: Math.min(opts.labLoginMax ?? 250, Math.round(40 + bruteFrac * 210)), delayMs: 250, userField, passField,
           });
           facts.loginTried = res.tried;
           if (res.found) {

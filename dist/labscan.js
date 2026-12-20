@@ -52,6 +52,8 @@ function usage() {
         "  --analyze-url <url>   RE triage of a remote sample (honours proxy flags)",
         "  --mode auto|attack    auto: recon -> tests -> late attack; attack: advanced methods first",
         "  --import-report <f>   attack mode: LabScope JSON/Markdown/text report to target its findings",
+        "  --doh-url <url>       DNS-over-HTTPS endpoint for proxy-mode DNS (or config/env)",
+        "  --lab-login-max <n>   cap lab-login attempts per run, 10-250 (or config)",
         "  CONFIG                labscan.config.json in the working directory (or",
         "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
         "  -h, --help            this help",
@@ -72,6 +74,7 @@ function parseArgs(argv) {
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
         exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
         reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
+        dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts,
         ui: false, uiPort: 8790,
     };
     for (let i = 0; i < argv.length; i++) {
@@ -194,6 +197,12 @@ function parseArgs(argv) {
             case "--import-report":
                 a.importReport = next();
                 break;
+            case "--doh-url":
+                a.dohUrl = next();
+                break;
+            case "--lab-login-max":
+                a.labLoginMax = parseInt(next(), 10);
+                break;
             case "--no-udp":
                 a.udp = false;
                 break;
@@ -215,6 +224,12 @@ function parseArgs(argv) {
                         const ev = parseFloat(arg.slice(9));
                         a.effort = Number.isNaN(ev) ? a.effort : Math.round(Math.min(3, Math.max(1, ev)) * 100) / 100;
                     }
+                }
+                else if (arg.startsWith("--doh-url=")) {
+                    a.dohUrl = arg.slice(10);
+                }
+                else if (arg.startsWith("--lab-login-max=")) {
+                    a.labLoginMax = parseInt(arg.slice(16), 10);
                 }
                 else if (arg.startsWith("--mode=")) {
                     a.mode = arg.slice(7);
@@ -364,6 +379,8 @@ async function main() {
         proxyUrl: args.proxyUrl,
         mode: (args.mode === "attack" ? "attack" : "auto"),
         importedFindings,
+        dohUrl: args.dohUrl || undefined,
+        labLoginMax: Number.isNaN(args.labLoginMax) ? undefined : Math.min(250, Math.max(10, args.labLoginMax)),
     };
     const t0 = Date.now();
     const r = new report_1.Report();

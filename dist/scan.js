@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.parseTarget = parseTarget;
 exports.effortName = effortName;
 exports.runScan = runScan;
+const report_1 = require("./report");
 const netx = __importStar(require("./net"));
 const httpx = __importStar(require("./http"));
 const brute = __importStar(require("./brute"));
@@ -261,6 +262,7 @@ async function runScan(opts, r, step) {
     // ---- 0a. Anonymity: automatic proxy/VPN when the run starts ----
     const fileCfg = (0, config_1.loadConfig)();
     const pxMode = opts.proxyMode ?? fileCfg.proxyMode;
+    netx.setDohUrl(opts.dohUrl ?? fileCfg.dohUrl ?? "");
     if (pxMode !== "off") {
         step("anonymity: starting proxy/VPN");
         const px = await (0, proxy_1.ensureProxy)({ mode: pxMode, url: opts.proxyUrl ?? fileCfg.proxyUrl });
@@ -279,7 +281,7 @@ async function runScan(opts, r, step) {
     else
         r.info("Device", "External packet tools", "none found (nmap/tcpdump/tshark) — built-in TCP/UDP techniques in use");
     // ---- 1. DNS ----
-    step("DNS records");
+    step(isAttack ? "resolving target (attack)" : "DNS records");
     let dnsInfo;
     if (target.isIp) {
         const rev = await netx.resolveAll(target.host).catch(() => null);
@@ -293,48 +295,50 @@ async function runScan(opts, r, step) {
         dnsInfo = await netx.resolveAll(target.host);
     }
     const DNS = "DNS";
-    if (!target.isIp) {
-        if (dnsInfo.a.length)
-            r.info(DNS, "A records", dnsInfo.a.join(", "));
-        if (dnsInfo.aaaa.length)
-            r.info(DNS, "AAAA records", dnsInfo.aaaa.join(", "));
-        if (dnsInfo.cname.length) {
-            facts.cname = dnsInfo.cname.join(", ");
-            r.info(DNS, "CNAME", facts.cname);
-            const TAKEOVER_SUFFIXES = [".github.io", ".herokuapp.com", ".azurewebsites.net", ".readthedocs.io", ".gitlab.io", ".surge.sh", ".pantheonsite.io"];
-            for (const cn of dnsInfo.cname) {
-                const cnHost = cn.replace(/\.$/, "").toLowerCase();
-                if (!TAKEOVER_SUFFIXES.some((suf) => cnHost.endsWith(suf)))
-                    continue;
-                let resolves = false;
-                try {
-                    const t = await netx.resolveAll(cnHost);
-                    resolves = t.a.length > 0 || t.aaaa.length > 0;
+    if (!isAttack) {
+        if (!target.isIp) {
+            if (dnsInfo.a.length)
+                r.info(DNS, "A records", dnsInfo.a.join(", "));
+            if (dnsInfo.aaaa.length)
+                r.info(DNS, "AAAA records", dnsInfo.aaaa.join(", "));
+            if (dnsInfo.cname.length) {
+                facts.cname = dnsInfo.cname.join(", ");
+                r.info(DNS, "CNAME", facts.cname);
+                const TAKEOVER_SUFFIXES = [".github.io", ".herokuapp.com", ".azurewebsites.net", ".readthedocs.io", ".gitlab.io", ".surge.sh", ".pantheonsite.io"];
+                for (const cn of dnsInfo.cname) {
+                    const cnHost = cn.replace(/\.$/, "").toLowerCase();
+                    if (!TAKEOVER_SUFFIXES.some((suf) => cnHost.endsWith(suf)))
+                        continue;
+                    let resolves = false;
+                    try {
+                        const t = await netx.resolveAll(cnHost);
+                        resolves = t.a.length > 0 || t.aaaa.length > 0;
+                    }
+                    catch {
+                        resolves = false;
+                    }
+                    if (!resolves) {
+                        r.fail(DNS, `Possible subdomain takeover: ${target.host}`, `CNAME ${cnHost} does not resolve — the claimed service may be unclaimed (dangling CNAME)`);
+                    }
+                    break;
                 }
-                catch {
-                    resolves = false;
-                }
-                if (!resolves) {
-                    r.fail(DNS, `Possible subdomain takeover: ${target.host}`, `CNAME ${cnHost} does not resolve — the claimed service may be unclaimed (dangling CNAME)`);
-                }
-                break;
             }
+            if (!dnsInfo.a.length && !dnsInfo.aaaa.length)
+                r.fail(DNS, "No A/AAAA records", "domain may not resolve publicly");
         }
-        if (!dnsInfo.a.length && !dnsInfo.aaaa.length)
-            r.fail(DNS, "No A/AAAA records", "domain may not resolve publicly");
-    }
-    else {
-        r.info(DNS, "IP literal", target.host);
-    }
-    if (dnsInfo.ptr.length)
-        r.info(DNS, "PTR", dnsInfo.ptr.join(", "));
-    if (dnsInfo.mx.length)
-        r.info(DNS, "MX records", dnsInfo.mx.map((m) => `${m.priority} ${m.exchange}`).join(", "));
-    if (dnsInfo.ns.length)
-        r.info(DNS, "NS records", dnsInfo.ns.join(", "));
-    if (dnsInfo.txt.length) {
-        const txt = dnsInfo.txt.map((parts) => parts.join(""));
-        r.info(DNS, "TXT records", txt.join(" | ").slice(0, 300));
+        else {
+            r.info(DNS, "IP literal", target.host);
+        }
+        if (dnsInfo.ptr.length)
+            r.info(DNS, "PTR", dnsInfo.ptr.join(", "));
+        if (dnsInfo.mx.length)
+            r.info(DNS, "MX records", dnsInfo.mx.map((m) => `${m.priority} ${m.exchange}`).join(", "));
+        if (dnsInfo.ns.length)
+            r.info(DNS, "NS records", dnsInfo.ns.join(", "));
+        if (dnsInfo.txt.length) {
+            const txt = dnsInfo.txt.map((parts) => parts.join(""));
+            r.info(DNS, "TXT records", txt.join(" | ").slice(0, 300));
+        }
     }
     const ips = [...dnsInfo.a, ...dnsInfo.aaaa];
     if (!ips.length && !target.isIp)
@@ -348,7 +352,10 @@ async function runScan(opts, r, step) {
     }
     const ip = ips[0];
     // ---- 2. WHOIS + geo ----
-    if (opts.whois === false) {
+    if (isAttack) {
+        // Attack mode: no WHOIS/geo recon (see strike plan).
+    }
+    else if (opts.whois === false) {
         r.info("WHOIS", "WHOIS + IP info skipped", "disabled in tools/settings");
     }
     else {
@@ -373,6 +380,7 @@ async function runScan(opts, r, step) {
             r.info("Attack plan", "No imported report", "advanced methods run against the target as-is");
         }
         attackPlan.steps.slice(0, 6).forEach((s2, i) => r.info("Attack plan", `Step ${i + 1}`, s2));
+        r.info("Attack plan", "Recon skipped", "no DNS/WHOIS/TLS-audit/exposure phases \u2014 effort scales attack payloads + RE only");
         if (attackPlan.ports.length)
             r.info("Attack plan", "Priority ports from report", attackPlan.ports.join(", "));
     }
@@ -403,7 +411,7 @@ async function runScan(opts, r, step) {
         }
     }
     // ---- 3b. Packet-level UDP scan (connected-UDP; works without root) ----
-    if (opts.udp !== false && opts.effort >= 1.5) {
+    if (opts.udp !== false && opts.effort >= (isAttack ? 1.3 : 1.5)) {
         step(`UDP packet scan (${ip})`);
         const udpRes = await packets.udpScan(ip);
         let udpOpen = 0;
@@ -437,10 +445,10 @@ async function runScan(opts, r, step) {
     if (scheme) {
         const defPort = scheme === "https" ? 443 : 80;
         baseUrl = `${scheme}://${hostForUrl(target.host)}${port === defPort ? "" : ":" + port}`;
-        const out = await httpx.httpAudit(r, scheme, target.host, port, opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
-        if (scheme === "https" && opts.tls !== false)
+        const out = await httpx.httpAudit(isAttack ? new report_1.Report() : r, scheme, target.host, port, isAttack ? 1 : opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
+        if (scheme === "https" && opts.tls !== false && !isAttack)
             await httpx.tlsAudit(r, target.host, port);
-        else if (scheme === "https")
+        else if (scheme === "https" && !isAttack)
             r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
         if (out) {
             baseUrl = out.finalUrl.replace(/\/+$/, "");
@@ -453,13 +461,13 @@ async function runScan(opts, r, step) {
             isIp: !!target.isIp,
             baseUrl: out ? baseUrl : null,
             openPorts: facts.openPorts,
-            smartProbesEnabled: opts.smartProbes !== false,
+            smartProbesEnabled: opts.smartProbes !== false && !isAttack,
         });
         facts.discoveredLogin = op.discoveredLogin;
         if (op.discoveredLogin)
             facts.loginFormUrl = op.discoveredLogin.url;
         facts.operatorActions = op.actions;
-        if (out && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
+        if (out && !isAttack && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
             step("exposure + smart follow-up probes");
             if (opts.effort >= 1.4 && opts.exposureProbes !== false)
                 await httpx.exposureProbes(r, baseUrl);
@@ -474,7 +482,7 @@ async function runScan(opts, r, step) {
             isIp: !!target.isIp,
             baseUrl: null,
             openPorts: facts.openPorts,
-            smartProbesEnabled: opts.smartProbes !== false,
+            smartProbesEnabled: opts.smartProbes !== false && !isAttack,
         });
         facts.operatorActions = op.actions;
     }
@@ -486,9 +494,14 @@ async function runScan(opts, r, step) {
         }
         else {
             // Continuous brute intensity: fraction of wordlists scales 2.0 -> 3.0.
-            const bruteFrac = Math.min(1, Math.max(isAttack ? 0.6 : 0, opts.effort - 2));
+            const bruteFrac = isAttack
+                ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
+                : Math.min(1, Math.max(0, opts.effort - 2));
             if (opts.subdomains === false) {
                 r.info("Brute force", "Subdomain brute skipped", "disabled in settings/config");
+            }
+            else if (isAttack && opts.effort < 1.5) {
+                r.info("Brute force", "Subdomain payloads deferred", "in Attack mode subdomain payloads ramp at effort 1.5+");
             }
             else if (!target.isIp) {
                 const subWords = wordlists_1.SUBDOMAINS.slice(0, Math.max(10, Math.round(bruteFrac * wordlists_1.SUBDOMAINS.length)));
@@ -516,8 +529,8 @@ async function runScan(opts, r, step) {
             else {
                 r.info("Brute force", "Subdomain brute skipped", "target is an IP literal");
             }
-            if (opts.paths === false) {
-                r.info("Brute force", "Path brute skipped", "disabled in settings/config");
+            if (opts.paths === false || (isAttack && opts.effort < 1.5)) {
+                r.info("Brute force", "Path brute skipped", isAttack && opts.paths !== false ? "in Attack mode path payloads ramp at effort 1.5+" : "disabled in settings/config");
             }
             else if (baseUrl) {
                 const pathList = wordlists_1.PATHS_BIG.slice(0, Math.max(10, Math.round(bruteFrac * wordlists_1.PATHS_BIG.length)));
@@ -670,7 +683,7 @@ async function runScan(opts, r, step) {
                             pairs = parsed;
                     }
                     const res = await brute.bruteLogin(loginUrl, pairs, {
-                        maxAttempts: Math.min(250, Math.round(40 + bruteFrac * 210)), delayMs: 250, userField, passField,
+                        maxAttempts: Math.min(opts.labLoginMax ?? 250, Math.round(40 + bruteFrac * 210)), delayMs: 250, userField, passField,
                     });
                     facts.loginTried = res.tried;
                     if (res.found) {

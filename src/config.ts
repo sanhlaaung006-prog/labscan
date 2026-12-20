@@ -33,6 +33,8 @@ export interface LabConfig {
   proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
   proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
   scanMode: "auto" | "attack"; // UI/CLI default: auto (recon->tests->late attack) | attack (advanced methods first)
+  dohUrl: string; // DNS-over-HTTPS endpoint for proxy-mode DNS (blank = https://dns.google/resolve; env LABSCAN_DOH_URL wins)
+  labLoginMaxAttempts: number; // cap on lab-login attempts per run (10..250; effort still scales below it)
   maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
   resultView: ResultView; // UI: how results are shown first
 }
@@ -61,6 +63,8 @@ export const DEFAULT_CONFIG: LabConfig = {
   proxyMode: "off",
   proxyUrl: "",
   scanMode: "auto",
+  dohUrl: "",
+  labLoginMaxAttempts: 250,
   maxConfirmed: false,
   resultView: "both",
 };
@@ -103,6 +107,9 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
   if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto") out.proxyMode = r.proxyMode;
   if (typeof r.proxyUrl === "string") out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
   if (r.scanMode === "auto" || r.scanMode === "attack") out.scanMode = r.scanMode;
+  if (typeof r.dohUrl === "string") out.dohUrl = r.dohUrl.trim().slice(0, 300);
+  const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
+  if (!Number.isNaN(lma)) out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
     out.resultView = r.resultView;
   }
