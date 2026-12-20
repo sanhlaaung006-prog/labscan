@@ -9,6 +9,15 @@ phases (subdomains, paths, lab login credentials).
 Zero runtime dependencies — Node.js built-ins only (DNS, TCP, TLS, fetch).
 Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
 
+## What's new in v15 (offensive security expansion)
+
+- **Web exploitation engine** (`webexploit.ts`) — server-error SQLi probes, XSS sink reflection (incl. `javascript:` URI in hrefs), path traversal wordlist, SSRF redirect-detection, `.env`/`.git`/backup exposure paths. All in-scope, replayable, evidence-carrying.
+- **API attack testing** (`apitest.ts`) — JS-derived endpoint discovery, GraphQL (GET + POST, introspection `__typename` litmus, batch-query stripping), IDOR/BOLA pairs (`/api/user/1`→`/2`, Bearer kept), POST-based auth tests (`/api/login` weak-password spray, `/api/register`), gRPC/grpc-web detection. Mutating checks run only on authorised Max or hacker-chain runs and are labelled passive otherwise.
+- **SecretHunter** (`secretshunter.ts` + `jsanalyse.ts`) — cross-file credential correlation (host↔user↔pass triples), IDOR-pair generation, login-form detection with weak-autocomplete labels, replayable lab strikes; JS analysis decodes `atob`, extracts "Authorization: Bearer" and JWTs.
+- **Reverse engineering lab + APK builder** (`apkbuilder.ts`, `reverse.ts`) — add any APK/ZIP/JS/HTML and inject **inert lab payloads** (beacon, credential-sink, SMS-sink, overlay, dynamic-loader, exfil-sim) into `assets/labscan_inject/` for RE testing; a pure-TypeScript ZIP reader/writer performs **web2apk / zip2apk / html2apk** builds with **auto healing** (folder unwrapping, index.html creation, non-web binary drop, cleartext-http fixes, oversize truncation) and **smart decision-making** (package id + app name derivation, each with a reason string). Builds emit a complete Gradle project (WebView `MainActivity.java` compile-verified against a generated stub SDK when `javac` exists), plus an optional real APK when `gradle` or `aapt`+`d8`+`apksigner` are on PATH. Every injection/build runs an immediate **RE self-test** (injected markers re-detected from the output) and every derived report attack passes through `analyzeBuffer` triage first.
+- **Attack mode removed** — the scan is one auto pipeline (recon → vuln tests → late-stage strikes at Max). Imported report findings (`--import-report`, UI **Report import** card) still drive targeted strikes in authorised runs.
+- **Smart analysis merged** — the plain-words summary now sits inside the Smart analysis card as its "In plain words" section (also renamed in text/markdown reports).
+
 ## Run it on your phone (Termux)
 
 ```bash

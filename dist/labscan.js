@@ -52,7 +52,6 @@ function usage() {
         "  --no-reverse          skip automated RE triage of artifacts (or config)",
         "  --analyze <file>      reverse-engineering triage of a local file, then exit",
         "  --analyze-url <url>   RE triage of a remote sample (honours proxy flags)",
-        "  --mode auto|attack    auto: recon -> tests -> late attack; attack: advanced methods first",
         "  --import-report <f>   attack mode: LabScope JSON/Markdown/text report to target its findings",
         "  --doh-url <url>       DNS-over-HTTPS endpoint for proxy-mode DNS (or config/env)",
         "  --lab-login-max <n>   cap lab-login attempts per run, 10-250 (or config)",
@@ -84,7 +83,7 @@ function parseArgs(argv) {
         subdomains: cfg.subdomains, paths: cfg.paths,
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
         exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
-        reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
+        reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
         dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode, hackerMode: cfg.hackerMode,
         ui: false, uiPort: 8790,
     };
@@ -230,9 +229,6 @@ function parseArgs(argv) {
             case "--analyze-url":
                 a.analyzeUrl = next();
                 break;
-            case "--mode":
-                a.mode = next();
-                break;
             case "--import-report":
                 a.importReport = next();
                 break;
@@ -281,9 +277,6 @@ function parseArgs(argv) {
                     }
                     a.llmMode = v;
                     a.llmResearch = true;
-                }
-                else if (arg.startsWith("--mode=")) {
-                    a.mode = arg.slice(7);
                 }
                 else if (arg.startsWith("--import-report=")) {
                     a.importReport = arg.slice(16);
@@ -428,7 +421,6 @@ async function main() {
         reverse: args.reverse,
         proxyMode: (["off", "custom", "tor-auto"].includes(args.proxyMode) ? args.proxyMode : "off"),
         proxyUrl: args.proxyUrl,
-        mode: (args.mode === "attack" ? "attack" : "auto"),
         importedFindings,
         dohUrl: args.dohUrl || undefined,
         labLoginMax: Number.isNaN(args.labLoginMax) ? undefined : Math.min(250, Math.max(10, args.labLoginMax)),

@@ -84,7 +84,7 @@ function resolveLlmMode(mode, ctx) {
     const m = normalizeLlmMode(mode);
     if (m !== "auto")
         return m;
-    return ctx.failCount > 0 || ctx.isAttack ? "lead" : "coordinate";
+    return ctx.failCount > 0 ? "lead" : "coordinate";
 }
 /**
  * Parse the machine-readable `CHAIN-PLAN` block from a lead-mode reply:

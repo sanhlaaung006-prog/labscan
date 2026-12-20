@@ -42,7 +42,6 @@ export interface LabConfig {
   scanCooldownSec: number; // same-target re-scan cooldown in seconds (0 = off; default 60) — scan memory saver
   proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
   proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
-  scanMode: "auto" | "attack"; // UI/CLI default: auto (recon->tests->late attack) | attack (advanced methods first)
   dohUrl: string; // DNS-over-HTTPS endpoint for proxy-mode DNS (blank = https://dns.google/resolve; env LABSCAN_DOH_URL wins)
   labLoginMaxAttempts: number; // cap on lab-login attempts per run (10..250; effort still scales below it)
   maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
@@ -80,7 +79,6 @@ export const DEFAULT_CONFIG: LabConfig = {
   scanCooldownSec: 60,
   proxyMode: "off",
   proxyUrl: "",
-  scanMode: "auto",
   dohUrl: "",
   labLoginMaxAttempts: 250,
   maxConfirmed: false,
@@ -124,7 +122,6 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
   }
   if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto") out.proxyMode = r.proxyMode;
   if (typeof r.proxyUrl === "string") out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
-  if (r.scanMode === "auto" || r.scanMode === "attack") out.scanMode = r.scanMode;
   if (typeof r.dohUrl === "string") out.dohUrl = r.dohUrl.trim().slice(0, 300);
   if (typeof r.llmEndpoint === "string") out.llmEndpoint = r.llmEndpoint.trim().slice(0, 400);
   out.llmEndpoints = normalizePool(r.llmEndpoints);

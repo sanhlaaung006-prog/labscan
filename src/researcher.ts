@@ -61,10 +61,10 @@ export function llmModeLabel(m: LlmMode): string {
  * Auto-all resolution: with exploitable FAILs (or in Attack mode) the LLM
  * leads the chain; otherwise it coordinates + vuln-scans, analysis only.
  */
-export function resolveLlmMode(mode: unknown, ctx: { failCount: number; isAttack: boolean }): Exclude<LlmMode, "auto"> {
+export function resolveLlmMode(mode: unknown, ctx: { failCount: number }): Exclude<LlmMode, "auto"> {
   const m = normalizeLlmMode(mode);
   if (m !== "auto") return m;
-  return ctx.failCount > 0 || ctx.isAttack ? "lead" : "coordinate";
+  return ctx.failCount > 0 ? "lead" : "coordinate";
 }
 
 /**

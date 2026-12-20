@@ -54,7 +54,7 @@ class Report {
         if (this.header)
             out.push(this.header, "");
         if (this.summary.length) {
-            out.push(color ? `${BOLD}== In plain words ==${RESET}` : "== In plain words ==");
+            out.push(color ? `${BOLD}== Smart analysis (in plain words) ==${RESET}` : "== Smart analysis (in plain words) ==");
             for (const s of this.summary)
                 out.push(`- ${s}`);
             out.push("");
@@ -84,7 +84,7 @@ class Report {
             lines.push(`- **${k}**: ${v}`);
         lines.push("");
         if (this.summary.length) {
-            lines.push("## In plain words", "");
+            lines.push("## Smart analysis (in plain words)", "");
             for (const s of this.summary)
                 lines.push(`- ${s}`);
             lines.push("");

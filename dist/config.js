@@ -43,7 +43,6 @@ exports.DEFAULT_CONFIG = {
     scanCooldownSec: 60,
     proxyMode: "off",
     proxyUrl: "",
-    scanMode: "auto",
     dohUrl: "",
     labLoginMaxAttempts: 250,
     maxConfirmed: false,
@@ -99,8 +98,6 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.proxyMode = r.proxyMode;
     if (typeof r.proxyUrl === "string")
         out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
-    if (r.scanMode === "auto" || r.scanMode === "attack")
-        out.scanMode = r.scanMode;
     if (typeof r.dohUrl === "string")
         out.dohUrl = r.dohUrl.trim().slice(0, 300);
     if (typeof r.llmEndpoint === "string")

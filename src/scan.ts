@@ -37,8 +37,7 @@ export interface ScanOptions {
   reverse?: boolean; // tool toggle: automated RE triage of found artifacts; default true
   proxyMode?: ProxyMode; // anonymity: off | custom | tor-auto (falls back to config file)
   proxyUrl?: string;
-  mode?: "auto" | "attack"; // auto: recon -> tests -> late attack; attack: advanced methods first
-  importedFindings?: ImportedFinding[]; // attack mode: findings targeted from an imported report
+  importedFindings?: ImportedFinding[]; // findings targeted from an imported report
   dohUrl?: string; // DoH endpoint override for proxy-mode DNS (config dohUrl)
   labLoginMax?: number; // cap on lab-login attempts (config labLoginMaxAttempts)
   aiAttack?: boolean; // tool toggle: AI multi-planned attacking last stage
@@ -258,12 +257,11 @@ function reportReAnalysis(r: Report, a: ReAnalysis): void {
 export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) => void): Promise<number> {
   const scanStartedAt = Date.now();
   const target = parseTarget(opts.target);
-  const isAttack = opts.mode === "attack";
   r.header =
     `LabScope — authorised lab/CTF security audit\n` +
     `Target: ${target.display}   Host: ${target.host}\n` +
     `Date: ${new Date().toISOString()}\n` +
-    `Effort: L${opts.effort} (${effortName(opts.effort)})${isAttack ? " · MODE=ATTACK" : ""}${opts.authorised ? " · authorised=YES" : " · authorised=no (brute phases gated off)"}`;
+    `Effort: L${opts.effort} (${effortName(opts.effort)})${opts.authorised ? " · authorised=YES" : " · authorised=no (brute phases gated off)"}`;
 
   const facts: Facts = {
     ips: [], cname: null, geoSentence: null, checkedPorts: 0, openPorts: [],
@@ -292,7 +290,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   else r.info("Device", "External packet tools", "none found (nmap/tcpdump/tshark) — built-in TCP/UDP techniques in use");
 
   // ---- 1. DNS ----
-  step(isAttack ? "resolving target (attack)" : "DNS records");
+  step("DNS records");
   let dnsInfo: netx.DnsInfo;
   if (target.isIp) {
     const rev = await netx.resolveAll(target.host).catch(() => null);
@@ -303,7 +301,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     dnsInfo = await netx.resolveAll(target.host);
   }
   const DNS = "DNS";
-  if (!isAttack) {
+  {
   if (!target.isIp) {
     if (dnsInfo.a.length) r.info(DNS, "A records", dnsInfo.a.join(", "));
     if (dnsInfo.aaaa.length) r.info(DNS, "AAAA records", dnsInfo.aaaa.join(", "));
@@ -352,9 +350,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   const ip = ips[0];
 
   // ---- 2. WHOIS + geo ----
-  if (isAttack) {
-    // Attack mode: no WHOIS/geo recon (see strike plan).
-  } else if (opts.whois === false) {
+  if (opts.whois === false) {
     r.info("WHOIS", "WHOIS + IP info skipped", "disabled in tools/settings");
   } else {
     step("WHOIS + IP info");
@@ -364,10 +360,10 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     facts.geoSentence = await geoLookup(r, ip);
   }
 
-  // ---- 2b. Attack mode: imported findings -> strike plan ----
-  const attackPlan = isAttack ? planAttack(opts.importedFindings ?? []) : null;
-  if (isAttack && attackPlan) {
-    step("attack mode: strike plan");
+  // ---- 2b. Imported report -> strike plan ----
+  const attackPlan = opts.importedFindings && opts.importedFindings.length ? planAttack(opts.importedFindings) : null;
+  if (attackPlan) {
+    step("imported report: strike plan");
     const imp = opts.importedFindings ?? [];
     if (imp.length) {
       r.info("Attack import", `${imp.length} findings imported`,
@@ -405,7 +401,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   }
 
   // ---- 3b. Packet-level UDP scan (connected-UDP; works without root) ----
-  if (opts.udp !== false && opts.effort >= (isAttack ? 1.3 : 1.5)) {
+  if (opts.udp !== false && opts.effort >= 1.5) {
     step(`UDP packet scan (${ip})`);
     const udpRes = await packets.udpScan(ip);
     let udpOpen = 0;
@@ -431,9 +427,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   if (scheme) {
     const defPort = scheme === "https" ? 443 : 80;
     baseUrl = `${scheme}://${hostForUrl(target.host)}${port === defPort ? "" : ":" + port}`;
-    const out = await httpx.httpAudit(isAttack ? new Report() : r, scheme, target.host, port, isAttack ? 1 : opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
-    if (scheme === "https" && opts.tls !== false && !isAttack) await httpx.tlsAudit(r, target.host, port);
-    else if (scheme === "https" && !isAttack) r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
+    const out = await httpx.httpAudit(r, scheme, target.host, port, opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
+    if (scheme === "https" && opts.tls !== false) await httpx.tlsAudit(r, target.host, port);
+    else if (scheme === "https") r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
     if (out) {
       baseUrl = out.finalUrl.replace(/\/+$/, "");
       facts.httpFinalUrl = out.finalUrl;
@@ -445,12 +441,12 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       isIp: !!target.isIp,
       baseUrl: out ? baseUrl : null,
       openPorts: facts.openPorts,
-      smartProbesEnabled: opts.smartProbes !== false && !isAttack,
+      smartProbesEnabled: opts.smartProbes !== false,
     });
     facts.discoveredLogin = op.discoveredLogin;
     if (op.discoveredLogin) facts.loginFormUrl = op.discoveredLogin.url;
     facts.operatorActions = op.actions;
-    if (out && !isAttack && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
+    if (out && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
       step("exposure + smart follow-up probes");
       if (opts.effort >= 1.4 && opts.exposureProbes !== false) await httpx.exposureProbes(r, baseUrl);
       if (opts.smartProbes !== false && (opts.effort >= 1.6 || op.forceSmart)) await httpx.smartProbes(r, baseUrl);
@@ -462,26 +458,22 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       isIp: !!target.isIp,
       baseUrl: null,
       openPorts: facts.openPorts,
-      smartProbesEnabled: opts.smartProbes !== false && !isAttack,
+      smartProbesEnabled: opts.smartProbes !== false,
     });
     facts.operatorActions = op.actions;
   }
 
   // ---- 5. Brute-force phases (MAX effort, authorised only) ----
-  if (opts.effort > 2 || isAttack) {
-    step(`brute-force phases (effort ${opts.effort}${isAttack ? ", attack mode" : ""})`);
+  if (opts.effort > 2) {
+    step(`brute-force phases (effort ${opts.effort})`);
     if (!opts.authorised) {
       r.warn("Brute force", "Skipped — authorisation required",
         "re-run with --authorised (lab/CTF or written permission only)");
     } else {
       // Continuous brute intensity: fraction of wordlists scales 2.0 -> 3.0.
-      const bruteFrac = isAttack
-        ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
-        : Math.min(1, Math.max(0, opts.effort - 2));
+      const bruteFrac = Math.min(1, Math.max(0, opts.effort - 2));
       if (opts.subdomains === false) {
         r.info("Brute force", "Subdomain brute skipped", "disabled in settings/config");
-      } else if (isAttack && opts.effort < 1.5) {
-        r.info("Brute force", "Subdomain payloads deferred", "in Attack mode subdomain payloads ramp at effort 1.5+");
       } else if (!target.isIp) {
         const subWords = SUBDOMAINS.slice(0, Math.max(10, Math.round(bruteFrac * SUBDOMAINS.length)));
         step(`subdomain brute force (${subWords.length} of ${SUBDOMAINS.length} words)`);
@@ -508,8 +500,8 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         r.info("Brute force", "Subdomain brute skipped", "target is an IP literal");
       }
 
-      if (opts.paths === false || (isAttack && opts.effort < 1.5)) {
-        r.info("Brute force", "Path brute skipped", isAttack && opts.paths !== false ? "in Attack mode path payloads ramp at effort 1.5+" : "disabled in settings/config");
+      if (opts.paths === false) {
+        r.info("Brute force", "Path brute skipped", "disabled in settings/config");
       } else if (baseUrl) {
         const pathList = PATHS_BIG.slice(0, Math.max(10, Math.round(bruteFrac * PATHS_BIG.length)));
         step(`path brute force (${pathList.length} of ${PATHS_BIG.length} paths)`);
@@ -548,9 +540,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         }
       }
 
-      if (opts.activeProbes || isAttack) {
+      if (opts.activeProbes) {
         if (baseUrl) {
-          step(isAttack ? "active attack probes (attack mode)" : "active attack probes (authorised Max)");
+          step("active attack probes (authorised Max)");
           await httpx.activeWebProbes(r, baseUrl);
         }
         const openSet = new Set(facts.openPorts.map((o) => o.port));
@@ -655,7 +647,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     }
   }
 
-  if (isAttack && opts.reverse !== false && attackPlan && attackPlan.artifactUrls.length) {
+  if (opts.reverse !== false && attackPlan && attackPlan.artifactUrls.length) {
     step(`reverse engineering: analysing ${Math.min(attackPlan.artifactUrls.length, 2)} imported artifact(s)`);
     for (const u of attackPlan.artifactUrls.slice(0, 2)) {
       try {
@@ -672,16 +664,14 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   // ---- AI multi-planned attacking: last stage, exploits everything above ----
   if (opts.aiAttack === false) {
     r.info("AI multi-attack", "AI multi-planned attacking skipped", "disabled in tools/settings");
-  } else if (opts.effort > 2 || isAttack) {
+  } else if (opts.effort > 2) {
     if (!opts.authorised) {
-      r.info("AI multi-attack", "AI multi-planned attacking skipped", "authorised confirmation required (Max in Auto · Attack mode)");
+      r.info("AI multi-attack", "AI multi-planned attacking skipped", "authorised confirmation required (Max effort)");
     } else {
       step("AI multi-planned attacking (reading all findings, building the strike plan)");
-      const aiFrac = isAttack
-        ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
-        : Math.min(1, Math.max(0, opts.effort - 2));
+      const aiFrac = Math.min(1, Math.max(0, opts.effort - 2));
       const aiFindings: aiattack.AiFinding[] = r.findings.map((f) => ({ sev: f.sev, section: f.section, title: f.title, detail: f.detail }));
-      if (isAttack && opts.importedFindings) {
+      if (opts.importedFindings) {
         for (const f of opts.importedFindings) {
           const sevText = String(f.severity).toUpperCase();
           const sev: Sev = sevText === "FAIL" || sevText === "WARN" || sevText === "PASS" ? sevText : "INFO";
@@ -718,7 +708,6 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   if (opts.llmResearch) {
     const effLlmMode = researcher.resolveLlmMode(opts.llmMode, {
       failCount: r.findings.filter((f) => f.sev === "FAIL").length,
-      isAttack,
     });
     step(`LLM researcher (${researcher.llmModeLabel(effLlmMode)}): building redacted brief for the endpoint pool`);
     let pool = researcher.normalizePool(opts.llmEndpoints);
@@ -732,7 +721,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       .filter((f) => f.section === "AI multi-attack" && f.title.includes("summary"))
       .map((f) => f.detail)[0] || "";
     const prompt = researcher.buildPrompt({
-      targetDisplay: target.display, mode: isAttack ? "attack" : "auto", effort: opts.effort,
+      targetDisplay: target.display, mode: "auto", effort: opts.effort,
       findings: r.findings, aiSummary: aiSummaryLine, llmMode: effLlmMode,
     });
     const reply = await researcher.askPool(pool, prompt, {
@@ -796,7 +785,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
               extraCreds: [],
             }, { maxSteps: 6, step, section: "LLM attack chain" });
           } else {
-            r.info("LLM attack chain", "Chain execution skipped \u2014 confirmation required", "re-run authorised (Max in Auto \u00b7 Attack mode) to execute the LLM-planned strikes with verified primitives; the plan is in the researcher notes above");
+            r.info("LLM attack chain", "Chain execution skipped \u2014 confirmation required", "re-run authorised (Max effort) to execute the LLM-planned strikes with verified primitives; the plan is in the researcher notes above");
           }
         } else {
           r.info("LLM attack chain", "No machine-readable CHAIN-PLAN block parsed", "the researcher's reply is kept as analysis only \u2014 in lead mode ask for a CHAIN-PLAN block to drive execution");
@@ -823,7 +812,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   let hackerDetail = "";
   if (opts.hackerMode) {
     if (!opts.authorised) {
-      r.info("Full hacker mode", "Full hacker mode skipped \u2014 confirmation required", "tried-everything reuse + strikes need an authorised run (Max in Auto \u00b7 Attack mode with confirmation, or CLI --authorised --hacker)");
+      r.info("Full hacker mode", "Full hacker mode skipped \u2014 confirmation required", "tried-everything reuse + strikes need an authorised run (Max effort with confirmation, or CLI --authorised --hacker)");
     } else {
       step("Full hacker mode: gathering every credential and result found so far");
       const vault: CredPair[] = [];
@@ -844,9 +833,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         const parsed = parseCredsText(opts.credsText);
         if (parsed.length) hackerCreds = parsed;
       }
-      const hFrac = isAttack
-        ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
-        : Math.min(1, Math.max(0, opts.effort - 2));
+      const hFrac = Math.min(1, Math.max(0, opts.effort - 2));
       const hout = await hacker.runHackerMode(r, {
         host: target.host, ip: ip || "", isIp: !!target.isIp,
         openPorts: facts.openPorts.map((o) => o.port),
@@ -873,7 +860,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     hist.appendHistory({
       ts: Date.now(), date: new Date().toISOString(),
       target: target.display, targetKey: hist.targetKey(target.display),
-      mode: isAttack ? "attack" : "auto", effort: opts.effort, authorised: !!opts.authorised,
+      mode: "auto", effort: opts.effort, authorised: !!opts.authorised,
       durationSec: Math.round(((Date.now() - scanStartedAt) / 1000) * 10) / 10,
       counts: r.counts(),
       topFails: r.findings.filter((f) => f.sev === "FAIL").slice(0, 5).map((f) => f.title),

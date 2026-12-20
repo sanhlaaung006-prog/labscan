@@ -111,12 +111,6 @@ const HTML = `<!doctype html>
   .seg button.sel .btn-ic{display:none}
   .seg.small button{min-height:44px;font-size:13.5px}
   /* Mode slide switch (Auto / Attack) */
-  .mode-switch{position:relative;display:flex;padding:4px;border-radius:999px;background:var(--surface-container-high);border:1px solid var(--outline-variant)}
-  .mode-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:var(--primary);transition:transform .18s ease}
-  .mode-switch.attack .mode-thumb{transform:translateX(100%)}
-  .mode-btn{position:relative;z-index:1;flex:1;min-width:0;min-height:46px;border:none;background:transparent;cursor:pointer;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:15px;font-weight:600;color:var(--on-surface-variant);transition:color .18s ease}
-  .mode-btn.sel{color:var(--on-primary)}
-  .mode-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
   .seg button:disabled{opacity:.55;cursor:wait}
 
   .scanbtn{width:100%;height:58px;margin-top:18px;border:none;border-radius:29px;background:var(--primary);
@@ -219,10 +213,6 @@ const HTML = `<!doctype html>
   .sev-legend .chip-btn{margin-left:auto}
   .sevdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
   .sevdot.sev-FAIL{background:var(--error)} .sevdot.sev-WARN{background:var(--warn)} .sevdot.sev-PASS{background:var(--pass)} .sevdot.sev-INFO{background:var(--on-surface-variant)}
-  .summary-card{background:var(--primary-container);color:var(--on-primary-container);border-radius:24px;padding:18px;margin-top:14px}
-  .summary-card h2{font-size:16px;font-weight:600;margin:0 0 8px;display:flex;gap:9px;align-items:center}
-  .summary-card ul{margin:0;padding-left:19px}
-  .summary-card li{margin:5px 0;font-size:14.5px;line-height:1.5}
   .finding{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--outline-variant)}
   .finding:first-of-type{border-top:none}
   .sevicon{width:35px;height:35px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto}
@@ -343,23 +333,15 @@ const HTML = `<!doctype html>
 <main>
   <!-- ============ SCAN VIEW ============ -->
   <section id="view-scan">
-    <div class="lbl" style="margin-top:2px">Mode</div>
-    <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="Scan mode">
-      <span class="mode-thumb"></span>
-      <button type="button" class="mode-btn ripple sel" data-mode="auto" role="tab" aria-selected="true">${svg("auto_mode", "ic sm")}<span>Auto</span></button>
-      <button type="button" class="mode-btn ripple" data-mode="attack" role="tab" aria-selected="false">${svg("swords", "ic sm")}<span>Attack</span></button>
-    </div>
-    <p class="support" id="modeDesc">Auto — recon first, then vulnerability tests, attacking in the late stage like a senior operator.</p>
-
-    <div class="card" id="attackPanel" hidden>
-      <h2><span class="hic">${svg("swords")}</span> Attack</h2>
-      <p class="desc">Import a previous vulnerability report to strike its findings directly — or skip the import and attack the target with advanced methods now. Authorised targets only (confirmed once, like Max).</p>
+    <div class="card" id="attackPanel">
+      <h2><span class="hic">${svg("upload")}</span> Report import</h2>
+      <p class="desc">Import a previous vulnerability report to target its findings directly — LabScope strikes them first against an authorised target. Skip the import for a normal scan.</p>
       <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">
         <label class="chip-btn ripple" for="attackFile" style="cursor:pointer">${svg("upload", "ic sm")} Import report file</label>
         <input type="file" id="attackFile" accept=".json,.md,.txt,.log,application/json,text/markdown,text/plain" style="display:none">
         <button type="button" class="chip-btn ripple" id="attackClearBtn" hidden>Clear import</button>
       </div>
-      <div class="cfg-status" id="attackStatus">No report imported — advanced methods will run against the target as-is.</div>
+      <div class="cfg-status" id="attackStatus">No report imported — the scan runs against the target as-is.</div>
     </div>
 
     <div class="lbl">Target</div>
@@ -523,11 +505,6 @@ const HTML = `<!doctype html>
         <button type="button" class="ripple" data-value="2"><span class="check-ic">${svg("check", "ic sm")}</span><span>Medium</span></button>
         <button type="button" class="ripple" data-value="3"><span class="check-ic">${svg("check", "ic sm")}</span><span>Max</span></button>
       </div>
-      <div class="lbl">Default mode</div>
-      <div class="seg small" id="defaultModeSeg" role="group" aria-label="Default scan mode">
-        <button type="button" class="ripple" data-value="auto"><span class="check-ic">${svg("check", "ic sm")}</span><span>Auto</span></button>
-        <button type="button" class="ripple" data-value="attack"><span class="check-ic">${svg("check", "ic sm")}</span><span>Attack</span></button>
-      </div>
       <div class="row" style="margin-top:8px">
         <span class="ric">${svg("schedule")}</span>
         <div><div class="rtitle">Port timeout</div>
@@ -685,7 +662,7 @@ const HTML = `<!doctype html>
         <button type="button" class="chip-btn ripple" id="llmProbeBtn">${svg("search", "ic sm")} Find keyless endpoints</button>
       </div>
       <span class="cfg-status" id="llmProbeStatus" style="margin-top:8px;display:block">LabScope tries the pool in order (rotating the start point each run) and silently moves to the next endpoint when one fails or is rate-limited.</span>
-      <p class="support">Keys are saved in labscan.config.json on this device only \u2014 use only your own free-tier keys. Findings (secrets redacted) go through your proxy when proxy mode is on; if every endpoint fails, the built-in Smart AI analysis is used. Only enable for authorised lab targets.</p>
+      <p class="support">Keys are saved in labscan.config.json on this device only \u2014 use only your own free-tier keys. Findings (secrets redacted) go through your proxy when proxy mode is on; if every endpoint fails, the built-in Smart analysis is used. Only enable for authorised lab targets.</p>
     </div>
 
     <div class="card">
@@ -722,7 +699,7 @@ const HTML = `<!doctype html>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="maxDialogTitle">
     <div class="empty-ic" style="margin:0">${svg("shield", "ic lg")}</div>
     <h2 id="maxDialogTitle">Authorised target check</h2>
-    <p>Max effort and Attack mode run brute-force and offensive checks (discovery, lab logins, active probes). Only run them on systems you own or have written permission to test — lab/CTF targets included. This confirmation is asked only once on this device.</p>
+    <p>Max effort runs brute-force and offensive checks (discovery, lab logins, active probes). Only run them on systems you own or have written permission to test — lab/CTF targets included. This confirmation is asked only once on this device.</p>
     <div class="row first" style="margin-top:12px">
       <span class="ric">${svg("shield")}</span>
       <div><div class="rtitle">I’m authorised to test this target</div>
@@ -757,7 +734,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", llmEndpoints:[], llmNextIndex:0, llmMode:"auto", proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false, hackerMode:false, scanCooldownSec:60,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", llmEndpoints:[], llmNextIndex:0, llmMode:"auto", proxyMode:"off", proxyUrl:"", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false, hackerMode:false, scanCooldownSec:60,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -779,7 +756,6 @@ function sanitize(raw, base){
   ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","aiAttack","llmResearch","maxConfirmed","hackerMode"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
   if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
-  if (raw.scanMode === "auto" || raw.scanMode === "attack") o.scanMode = raw.scanMode;
   if (typeof raw.dohUrl === "string") o.dohUrl = raw.dohUrl.trim().slice(0,300);
   if (Array.isArray(raw.llmEndpoints)){
     o.llmEndpoints = [];
@@ -909,7 +885,7 @@ function bindSwitch(id, cb){
 }
 
 /* ---------- scan state ---------- */
-var state = { effort: settings.defaultEffort, mode: settings.scanMode || "auto", scanning:false, done:null };
+var state = { effort: settings.defaultEffort, scanning:false, done:null };
 var EFFORT_DESC = {
   Lite:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words. Slide up for more coverage.",
   Medium:"Medium · Deeper recon — the port list grows smoothly with the bar, full 1,000-port scan at 2.0, plus exposure/smart probes.",
@@ -918,11 +894,7 @@ var EFFORT_DESC = {
 var descTimer = null;
 function updateEffortUI(){
   var el = $("effortDesc");
-  var txt = state.mode === "attack"
-    ? (state.effort >= 2.5 ? "Attack \u00b7 Max intensity \u2014 full payloads: all ports, subdomain + path payloads, active probes, RE. No recon phases."
-      : state.effort >= 1.5 ? "Attack \u00b7 Mid intensity \u2014 priority + scaled ports, UDP, path payloads, active probes, RE. No recon phases."
-      : "Attack \u00b7 Direct strike \u2014 imported/top ports, active service + web payloads, RE. No recon phases.")
-    : (EFFORT_DESC[effortLabel(state.effort)] || "");
+  var txt = EFFORT_DESC[effortLabel(state.effort)] || "";
   if (!el || el.textContent === txt) return;
   el.classList.add("blurring");
   clearTimeout(descTimer);
@@ -1036,7 +1008,7 @@ function snack(msg){
 function setScanning(on){
   state.scanning = on;
   $("scanBtn").disabled = on;
-  $("scanBtnTxt").textContent = on ? "Scanning…" : (state.mode === "attack" ? "Attack target" : "Scan target");
+  $("scanBtnTxt").textContent = on ? "Scanning…" : "Scan target";
   $("effortBar").disabled = on;
   $("progressWrap").style.display = on ? "block" : "none";
   if (on) $("stepList").innerHTML = "";
@@ -1056,11 +1028,11 @@ function startScan(){
   if (state.scanning) return;
   var target = $("target").value.trim();
   if (!target){ snack("Enter a website, domain or IP first."); $("target").focus(); return; }
-  if ((state.effort > 2 || state.mode === "attack") && !settings.maxConfirmed){
+  if ((state.effort > 2) && !settings.maxConfirmed){
     openMaxDialog();
     return;
   }
-  var authorised = state.effort > 2 || state.mode === "attack";
+  var authorised = state.effort > 2;
   if (settings.rememberTarget) storeSet("labscan-last-target", target); else storeSet("labscan-last-target", null);
   $("actions").style.display = "none";
   state.done = null;
@@ -1070,7 +1042,7 @@ function startScan(){
   addStep("starting");
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
-    bruteLogin: (state.effort > 2 || state.mode === "attack") && settings.labLoginEnabled,
+    bruteLogin: (state.effort > 2) && settings.labLoginEnabled,
     credsText: settings.labLoginCreds,
     loginUrl: settings.labLoginUrl,
     userField: settings.labLoginUserField,
@@ -1079,10 +1051,9 @@ function startScan(){
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
     reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, llmResearch: settings.llmResearch, llmMode: settings.llmMode || "auto", llmEndpoints: settings.llmEndpoints, llmNextIndex: settings.llmNextIndex || 0, llmEndpoint: settings.llmEndpoint, hackerMode: settings.hackerMode, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
-    mode: state.mode,
     dohUrl: settings.dohUrl,
     labLoginMax: settings.labLoginMaxAttempts,
-    importedFindings: (state.mode === "attack" && attackImport) ? attackImport.findings : undefined,
+    importedFindings: attackImport ? attackImport.findings : undefined,
     resultView: settings.resultView
   };
   fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
@@ -1146,9 +1117,14 @@ function aiCard(ev){
   var score = Math.min(100, fails.length * 20 + warnCount * 4);
   var grade = score >= 75 ? "Critical" : score >= 50 ? "High" : score >= 25 ? "Moderate" : "Low";
   var gradeColor = score >= 50 ? "var(--error)" : score >= 25 ? "var(--warn)" : "var(--pass)";
-  var html = '<div class="card"><h2><span class="hic">' + icon("bolt") + "</span> Smart AI analysis</h2>";
+  var html = '<div class="card"><h2><span class="hic">' + icon("bolt") + "</span> Smart analysis</h2>";
   html += '<p class="desc">Risk indication <b>' + score + "/100 \u00b7 " + grade + "</b> \u2014 automatic scoring from finding severity (" + fails.length + " critical, " + warnCount + " warnings).</p>";
   html += '<div class="linear riskbar" style="margin:12px 0 6px"><div class="riskfill" style="width:' + score + "%;background:" + gradeColor + '"></div></div>';
+  if (ev.summary && ev.summary.length){
+    html += '<div class="lbl" style="margin-top:12px">In plain words</div><ul class="ai-actions">';
+    ev.summary.forEach(function(sm){ html += "<li>" + esc(sm) + "</li>"; });
+    html += "</ul>";
+  }
   function sevLi(f){ return "<li><b>" + esc(f.sev) + "</b> " + esc(f.title) + (f.detail ? " \u2014 " + esc(f.detail) : "") + "</li>"; }
   html += '<div class="lbl" style="margin-top:14px">What we found</div>';
   if (fails.length || warns.length){
@@ -1201,7 +1177,7 @@ function aiCard(ev){
   }
   var next = [];
   var aiConfirmed = aiFindings.filter(function(f){ return f.sev === "FAIL" && /: confirmed$/.test(f.title); }).length;
-  if (aiConfirmed) next.push("Attack mode can re-strike these confirmed paths \u2014 import this report (Download \u2192 JSON) after patching to verify every fix.");
+  if (aiConfirmed) next.push("Re-scan after patching to verify every fix \u2014 import this report (Download \u2192 JSON) as the strike list.");
   if (fails.length) next.push("Fix the FAILs first (exploitable now), then the WARNs (hardening), then re-scan.");
   if (findings.some(function(f){ return f.section === "Reverse engineering" && f.sev === "FAIL"; })) next.push("Quarantine flagged artifacts and send them for manual reverse engineering; rotate any exposed secrets first.");
   if (!settings.llmResearch && !ev.researcher) next.push("Enable the LLM researcher in Tools to coordinate a keyless public LLM for a second-opinion exploit analysis.");
@@ -1231,11 +1207,6 @@ function renderDone(ev){
     html += '<div class="card"><h3>Raw report</h3><pre class="raw">' + esc(ev.text || "") + "</pre></div>";
   } else {
     html += aiCard(ev);
-    if (ev.summary && ev.summary.length){
-      html += '<div class="summary-card"><h2>' + icon("check_circle","ic sm") + " In plain words</h2><ul>";
-      ev.summary.forEach(function(s){ html += "<li>" + esc(s) + "</li>"; });
-      html += "</ul></div>";
-    }
     if (views === "both"){
       var order = [], by = {};
       (ev.findings || []).forEach(function(f){
@@ -1323,8 +1294,6 @@ function applySettingsUI(){
   renderLlmPool();
   renderLlmPresets();
   paintSeg("proxyModeSeg", settings.proxyMode);
-  setMode(settings.scanMode || "auto", false);
-  paintSeg("defaultModeSeg", settings.scanMode || "auto");
   setVal("setProxyUrl", settings.proxyUrl);
   setVal("setDohUrl", settings.dohUrl);
   var lmr = $("labLoginMaxRange"); if (lmr) lmr.value = settings.labLoginMaxAttempts;
@@ -1357,7 +1326,6 @@ bindSeg("defaultEffortSeg", function(v){
   saveSettings();
 });
 bindSeg("proxyModeSeg", function(v){ settings.proxyMode = v; saveSettings(); });
-bindSeg("defaultModeSeg", function(v){ setMode(v, true); });
 bindSeg("llmModeSeg", function(v){ settings.llmMode = v; updateLlmModeUI(); saveSettings(); });
 $("setDohUrl").addEventListener("input", function(){ settings.dohUrl = this.value.trim(); saveSettings(); });
 var LLM_PRESETS = [
@@ -1370,7 +1338,7 @@ var LLM_PRESETS = [
 ];
 function maskKey(k){ if (!k) return "keyless"; return k.length <= 8 ? "\u2022\u2022\u2022\u2022" : "\u2022\u2022\u2022\u2022" + k.slice(-4); }
 var LLM_MODE_DESC = {
-  auto: "Auto all \u2014 LabScope picks per run: leads a full attack chain when exploitable findings exist (Attack mode included); otherwise coordinates with the AI and vuln-scans.",
+  auto: "Auto all \u2014 LabScope picks per run: leads a full attack chain when exploitable findings exist; otherwise coordinates with the AI and vuln-scans.",
   lead: "Lead attack chain \u2014 the LLM plans the full chained attack (CHAIN-PLAN) and LabScope executes the matched strikes with verified primitives on authorised runs (Max/Attack); unmapped steps stay as plan notes.",
   coordinate: "Coordinate with AI \u2014 the LLM collaborates with LabScope's built-in AI analysis and strikes: exploit narrative, coverage check, follow-ups. Nothing extra is executed.",
   scan: "Vuln scan only \u2014 independent vulnerability review: missed vulnerabilities, false-positive suspects, severity corrections. No attack planning, no execution."
@@ -1538,28 +1506,6 @@ bindTool("toolAiAttack", "aiAttack");
 bindTool("toolLlm", "llmResearch", "setLlmSwitch");
 /* ---------- mode (Auto / Attack) + report import ---------- */
 var attackImport = null;
-function setMode(m, save){
-  state.mode = m === "attack" ? "attack" : "auto";
-  var sw = $("modeSwitch");
-  if (sw) sw.classList.toggle("attack", state.mode === "attack");
-  document.querySelectorAll(".mode-btn").forEach(function(b){
-    var on = b.getAttribute("data-mode") === state.mode;
-    b.classList.toggle("sel", on);
-    b.setAttribute("aria-selected", on ? "true" : "false");
-  });
-  var panel = $("attackPanel"); if (panel) panel.hidden = state.mode !== "attack";
-  var desc = $("modeDesc");
-  if (desc) desc.textContent = state.mode === "attack"
-    ? "Attack — straight to advanced methods. Import a report to target its findings first, or attack as-is."
-    : "Auto — recon first, then vulnerability tests, attacking in the late stage like a senior operator.";
-  if (!state.scanning) $("scanBtnTxt").textContent = state.mode === "attack" ? "Attack target" : "Scan target";
-  if (typeof paintSeg === "function") paintSeg("defaultModeSeg", state.mode);
-  updateEffortUI();
-  if (save) { settings.scanMode = state.mode; saveSettings(); }
-}
-document.querySelectorAll(".mode-btn").forEach(function(b){
-  b.addEventListener("click", function(){ setMode(b.getAttribute("data-mode"), true); });
-});
 function normSevClient(s){ var u = String(s || "INFO").toUpperCase(); return u === "WARNING" ? "WARN" : u; }
 function parseAttackReport(text){
   var findings = []; var target = "";
@@ -1638,10 +1584,10 @@ var GUIDES = {
   udp: { title: "UDP packet scan", body: '<ul class="ai-actions"><li>Packet-level UDP probes (DNS, NTP, SNMP, SSDP, IKE, mDNS...) — open vs filtered read from replies and ICMP feedback. Works without root.</li><li>Effort 1.5 and up. On rooted/privileged devices extra external packet tools (nmap SYN) join in at Max.</li></ul>' },
   active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, SMTP open relay, unauthenticated Redis/Elasticsearch/Memcached/Docker-API, SNMP public community, SQL-error, reflection, open-redirect, path-traversal, SSTI and CRLF probes, DNS zone transfer — intensities scale with the effort bar.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' },
   reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' },
-  aiattack: { title: "AI multi-planned attacking", body: '<ul class="ai-actions"><li><b>Last stage:</b> after recon, vulnerability tests, brute force and RE have collected every finding, the AI reads all FAIL/WARN results and builds one prioritised multistep attack plan.</li><li>It then executes the plan with the LabScope tools: unauthenticated service strikes (Redis, Elasticsearch, FTP, SMTP, Memcached, Docker API), sensitive-file disclosure grabs (.env, .git, SQL dumps), active web payloads (SQLi, XSS, LFI, SSRF probes), a credential chain (secrets leaked in files are fed into the login strike), TLS verification and dangling-DNS checks.</li><li>Confirmed strikes become FAIL findings \u2014 that weakness is exploitable right now. Resisted strikes stay INFO evidence the target held this run.</li><li>Runs at Max effort in Auto mode, or any effort in Attack mode, behind the authorised confirmation. The number of strikes scales with the effort bar.</li></ul>' },
+  aiattack: { title: "AI multi-planned attacking", body: '<ul class="ai-actions"><li><b>Last stage:</b> after recon, vulnerability tests, brute force and RE have collected every finding, the AI reads all FAIL/WARN results and builds one prioritised multistep attack plan.</li><li>It then executes the plan with the LabScope tools: unauthenticated service strikes (Redis, Elasticsearch, FTP, SMTP, Memcached, Docker API), sensitive-file disclosure grabs (.env, .git, SQL dumps), active web payloads (SQLi, XSS, LFI, SSRF probes), a credential chain (secrets leaked in files are fed into the login strike), TLS verification and dangling-DNS checks.</li><li>Confirmed strikes become FAIL findings \u2014 that weakness is exploitable right now. Resisted strikes stay INFO evidence the target held this run.</li><li>Runs at Max effort behind the authorised confirmation. The number of strikes scales with the effort bar.</li></ul>' },
   hacker: { title: "Full hacker mode", body: '<ul class="ai-actions"><li><b>All-out last stage, time-boxed under a minute.</b> Takes everything the scan found &mdash; cracked logins, credentials harvested from exposed files, captured tokens, open ports, subdomains &mdash; and replays it everywhere: web logins on the target and every subdomain, FTP/Redis/SMTP AUTH, HTTP Basic and Bearer tokens against auth walls.</li><li>Then sweeps every service for unauthenticated access (Redis, Elasticsearch, FTP anonymous, SMTP relay, Memcached, Docker API, SNMP, zone transfer) and fires the full web payload set (SQLi, XSS, LFI, SSRF, redirect).</li><li>Successful replays are FAIL findings &mdash; that surface is cracked &mdash; and the outcome is saved to scan memory so the target stays marked as cracked.</li><li>Authorised scans only (the confirm switch on the Scan screen). Use it only on labs and CTFs you own or have permission to test.</li><li>Every phase checks the clock and sizes its try-lists to the budget, so the sweep lands under a minute; the same-target cooldown keeps it from being re-run pointlessly.</li></ul>' },
   severity: { title: "What FAIL / WARN / PASS mean", body: '<ul class="ai-actions"><li><b style="color:var(--error)">FAIL \u2014 critical, exploitable.</b> A confirmed weakness an attacker can use right now: open database, working default credentials, readable secrets. Fix these first.</li><li><b style="color:var(--warn)">WARN \u2014 must change security settings.</b> Not directly exploitable on its own, but a real misconfiguration. Attackers chain WARNs together (weak TLS + missing headers + version leak) into a breach \u2014 harden them, do not ignore them.</li><li><b style="color:var(--pass)">PASS (green) \u2014 safe.</b> That check passed. No action needed.</li><li><b>INFO \u2014 observation.</b> Context only: ports seen, banners, timings. No action by itself.</li><li>Rule of thumb: <b>FAIL = fix today \u00b7 WARN = fix this week \u00b7 PASS = leave it \u00b7 INFO = know it.</b></li></ul>' },
-  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>LLM modes:</b> <b>Auto all</b> resolves per run \u2014 it leads the full attack chain when exploitable FAILs or Attack mode are present, otherwise coordinates + vuln-scans. <b>Lead attack chain</b>: the LLM returns a numbered CHAIN-PLAN and LabScope executes the matched steps with its verified strike primitives (authorised Max/Attack runs only; unmapped steps become manual notes \u2014 the LLM never runs free-form commands). <b>Coordinate with AI</b>: collaborates with the built-in AI strikes \u2014 exploit narrative, coverage judgement, follow-up ideas; nothing extra executes. <b>Vuln scan only</b>: missed vulnerabilities, false positives, severity corrections \u2014 no attack planning.</li><li><b>Endpoint pool + rotation:</b> Settings \u2192 AI researcher holds up to 12 endpoints (URL, optional API key, optional model). Each run starts at a rotating position; if an endpoint fails or is rate-limited, LabScope silently tries the next \u2014 a warning appears only if every endpoint fails.</li><li><b>Keyless lanes shipped:</b> Pollinations Classic GET and its OpenAI-compatible POST lane need no key (brief rate limits). <b>Find keyless endpoints</b> probes them from this device and auto-adds the live ones.</li><li><b>Bring your own free keys:</b> presets for OpenRouter (openrouter/free), Gemini AI Studio (gemini-3.8-flash), Groq and OpenAI prefill the form \u2014 paste your key and press Add. Keys live only in this device config file.</li><li><b>Coordination:</b> the prompt carries the findings plus what the AI strikes confirmed/resisted; replies land in the LLM researcher findings and the Smart AI card.</li><li><b>Privacy:</b> credential values/cloud keys are redacted from findings before sending; requests honour proxy mode.</li></ul>' }
+  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>LLM modes:</b> <b>Auto all</b> resolves per run \u2014 it leads the full attack chain when exploitable FAILs are present, otherwise coordinates + vuln-scans. <b>Lead attack chain</b>: the LLM returns a numbered CHAIN-PLAN and LabScope executes the matched steps with its verified strike primitives (authorised Max runs only; unmapped steps become manual notes \u2014 the LLM never runs free-form commands). <b>Coordinate with AI</b>: collaborates with the built-in AI strikes \u2014 exploit narrative, coverage judgement, follow-up ideas; nothing extra executes. <b>Vuln scan only</b>: missed vulnerabilities, false positives, severity corrections \u2014 no attack planning.</li><li><b>Endpoint pool + rotation:</b> Settings \u2192 AI researcher holds up to 12 endpoints (URL, optional API key, optional model). Each run starts at a rotating position; if an endpoint fails or is rate-limited, LabScope silently tries the next \u2014 a warning appears only if every endpoint fails.</li><li><b>Keyless lanes shipped:</b> Pollinations Classic GET and its OpenAI-compatible POST lane need no key (brief rate limits). <b>Find keyless endpoints</b> probes them from this device and auto-adds the live ones.</li><li><b>Bring your own free keys:</b> presets for OpenRouter (openrouter/free), Gemini AI Studio (gemini-3.8-flash), Groq and OpenAI prefill the form \u2014 paste your key and press Add. Keys live only in this device config file.</li><li><b>Coordination:</b> the prompt carries the findings plus what the AI strikes confirmed/resisted; replies land in the LLM researcher findings and the Smart AI card.</li><li><b>Privacy:</b> credential values/cloud keys are redacted from findings before sending; requests honour proxy mode.</li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -2001,7 +1947,6 @@ export function startUi(port = 8790): void {
                 hackerMode: opts.hackerMode === undefined ? cfg.hackerMode : !!opts.hackerMode,
                 proxyMode: pxMode,
                 proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
-                mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",
                 importedFindings: sanitizeImported(opts.importedFindings),
                 dohUrl: str(opts.dohUrl, 300, "") || cfg.dohUrl || undefined,
                 labLoginMax: (() => { const v = parseInt(String(opts.labLoginMax ?? cfg.labLoginMaxAttempts), 10); return Number.isNaN(v) ? cfg.labLoginMaxAttempts : Math.min(250, Math.max(10, v)); })(),

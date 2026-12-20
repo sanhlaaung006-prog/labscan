@@ -160,6 +160,8 @@ const SUSPICIOUS: { re: RegExp; label: string; high: boolean }[] = [
   { re: /DexClassLoader|PathClassLoader|InMemoryDexClassLoader/, label: "dynamic code loading (DEX)", high: true },
   { re: /SmsManager|TelephonyManager|getDeviceId|getSubscriberId/, label: "SMS / telephony / device-id APIs", high: true },
   { re: /AccessibilityService/, label: "accessibility service abuse surface", high: true },
+  { re: /SYSTEM_ALERT_WINDOW|OVERLAY_PERMISSION/, label: "overlay permission (SYSTEM_ALERT_WINDOW)", high: true },
+  { re: /android\.permission\.SEND_SMS|android\.permission\.READ_SMS|android\.permission\.RECEIVE_SMS/, label: "SMS permission strings", high: true },
   { re: /installPackage|PackageInstaller|REQUEST_INSTALL_PACKAGES/, label: "package installation APIs", high: true },
   { re: /\/system\/xbin\/su|\/data\/adb\/magisk|Superuser\.apk/, label: "root-binary paths (su/Magisk)", high: true },
   { re: /Cipher;->getInstance|Cipher\.getInstance/, label: "crypto usage (Cipher)", high: false },

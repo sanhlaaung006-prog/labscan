@@ -40,7 +40,6 @@ interface Args {
   proxyUrl: string;
   analyzeFile?: string;
   analyzeUrl?: string;
-  mode: string;
   importReport?: string;
   dohUrl: string;
   aiAttack: boolean;
@@ -90,7 +89,6 @@ function usage(): string {
     "  --no-reverse          skip automated RE triage of artifacts (or config)",
     "  --analyze <file>      reverse-engineering triage of a local file, then exit",
     "  --analyze-url <url>   RE triage of a remote sample (honours proxy flags)",
-    "  --mode auto|attack    auto: recon -> tests -> late attack; attack: advanced methods first",
     "  --import-report <f>   attack mode: LabScope JSON/Markdown/text report to target its findings",
     "  --doh-url <url>       DNS-over-HTTPS endpoint for proxy-mode DNS (or config/env)",
     "  --lab-login-max <n>   cap lab-login attempts per run, 10-250 (or config)",
@@ -123,7 +121,7 @@ function parseArgs(argv: string[]): Args {
     subdomains: cfg.subdomains, paths: cfg.paths,
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
     exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
-    reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
+    reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
     dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode, hackerMode: cfg.hackerMode,
     ui: false, uiPort: 8790,
   };
@@ -173,7 +171,6 @@ function parseArgs(argv: string[]): Args {
       case "--reverse": a.reverse = true; break;
       case "--analyze": a.analyzeFile = next(); break;
       case "--analyze-url": a.analyzeUrl = next(); break;
-      case "--mode": a.mode = next(); break;
       case "--import-report": a.importReport = next(); break;
       case "--doh-url": a.dohUrl = next(); break;
       case "--lab-login-max": a.labLoginMax = parseInt(next(), 10); break;
@@ -197,8 +194,6 @@ function parseArgs(argv: string[]): Args {
           const v = arg.slice(11).trim().toLowerCase();
           if (!["auto", "lead", "coordinate", "scan"].includes(v)) { console.error(`invalid --llm-mode: ${v} (auto|lead|coordinate|scan)`); process.exit(2); }
           a.llmMode = v as LlmMode; a.llmResearch = true;
-        } else if (arg.startsWith("--mode=")) {
-          a.mode = arg.slice(7);
         } else if (arg.startsWith("--import-report=")) {
           a.importReport = arg.slice(16);
         } else if (arg.startsWith("--analyze-url=")) {
@@ -333,7 +328,6 @@ async function main(): Promise<void> {
     reverse: args.reverse,
     proxyMode: (["off", "custom", "tor-auto"].includes(args.proxyMode) ? args.proxyMode : "off") as ScanOptions["proxyMode"],
     proxyUrl: args.proxyUrl,
-    mode: (args.mode === "attack" ? "attack" : "auto") as ScanOptions["mode"],
     importedFindings,
     dohUrl: args.dohUrl || undefined,
     labLoginMax: Number.isNaN(args.labLoginMax) ? undefined : Math.min(250, Math.max(10, args.labLoginMax)),
