@@ -545,7 +545,7 @@ active mode under *LLM researcher*.
   Execution requires an authorised run (Max in Auto · Attack mode);
   otherwise the plan is kept as notes. Steps LabScope cannot map to a
   verified primitive become manual notes — the LLM never runs free-form
-  commands. Withbuilt-in AI attack disabled, lead mode still strikes.
+  commands. With the built-in AI attack disabled, lead mode still strikes.
 - **Coordinate with AI** — the pre-v13 behaviour, collaborating with
   LabScope's AI strike outcome: exploit narrative, coverage judgement,
   follow-up strikes (text only, nothing extra executes).
