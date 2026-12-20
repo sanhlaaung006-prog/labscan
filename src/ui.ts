@@ -370,6 +370,11 @@ const HTML = `<!doctype html>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="login" aria-label="Guide: Lab login test">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolLogin" role="switch" aria-checked="false" aria-label="Lab login test"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
       <div class="row">
+        <span class="ric">${svg("radar")}</span>
+        <div><div class="rtitle">UDP packet scan</div></div>
+        <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="udp" aria-label="Guide: UDP packet scan">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolUdp" role="switch" aria-checked="true" aria-label="UDP packet scan"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
         <span class="ric">${svg("bolt")}</span>
         <div><div class="rtitle">Active attack probes</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="active" aria-label="Guide: Active attack probes">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolActive" role="switch" aria-checked="false" aria-label="Active attack probes"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
@@ -566,7 +571,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -574,7 +579,7 @@ function sanitize(raw, base){
   if (!raw || typeof raw !== "object") return o;
   if (raw.theme === "system" || raw.theme === "light" || raw.theme === "dark") o.theme = raw.theme;
   if (typeof raw.seed === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.seed)) o.seed = raw.seed.toUpperCase();
-  var e = parseInt(raw.defaultEffort, 10); if (e >= 1 && e <= 3) o.defaultEffort = e;
+  var e = parseFloat(raw.defaultEffort); if (!isNaN(e) && e >= 1 && e <= 3) o.defaultEffort = Math.round(e * 100) / 100;
   var t = parseInt(raw.timeoutMs, 10); if (!isNaN(t)) o.timeoutMs = Math.min(5000, Math.max(200, t));
   if (typeof raw.subdomains === "boolean") o.subdomains = raw.subdomains;
   if (typeof raw.paths === "boolean") o.paths = raw.paths;
@@ -585,7 +590,7 @@ function sanitize(raw, base){
   if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
   if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
-  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
 }
@@ -693,49 +698,84 @@ function bindSwitch(id, cb){
 /* ---------- scan state ---------- */
 var state = { effort: settings.defaultEffort, scanning:false, done:null };
 var EFFORT_DESC = {
-  1:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words.",
-  2:"Medium · Deeper recon with the full port scan and TLS audit.",
-  3:"Max · Recon + vulnerability tests + brute force. Lab logins are configured in Settings. First Max scan asks a one-time authorised confirmation."
+  Lite:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words. Slide up for more coverage.",
+  Medium:"Medium · Deeper recon — the port list grows smoothly with the bar, full 1,000-port scan at 2.0, plus exposure/smart probes.",
+  Max:"Max · Recon + vulnerability tests + brute force. Intensity scales in from 2.0 (partial wordlists) to full at 3.0. Lab logins are configured in Settings; first Max scan asks a one-time authorised confirmation."
 };
 var descTimer = null;
 function updateEffortUI(){
   var el = $("effortDesc");
-  var txt = EFFORT_DESC[state.effort] || "";
+  var txt = EFFORT_DESC[effortLabel(state.effort)] || "";
   if (!el || el.textContent === txt) return;
   el.classList.add("blurring");
   clearTimeout(descTimer);
   descTimer = setTimeout(function(){ el.textContent = txt; el.classList.remove("blurring"); }, 170);
 }
 var effortAnim = null;
+function effortLabel(v){ return v < 1.5 ? "Lite" : v < 2.5 ? "Medium" : "Max"; }
+function mixRgb(a, b, t){ return [Math.round(a[0] + (b[0]-a[0]) * t), Math.round(a[1] + (b[1]-a[1]) * t), Math.round(a[2] + (b[2]-a[2]) * t)]; }
+function parseColorRgb(str){
+  if (!str) return null;
+  str = String(str).trim();
+  if (str.charAt(0) === "#"){
+    var hex = str.slice(1);
+    if (hex.length !== 6) return null;
+    var n = parseInt(hex, 16);
+    if (isNaN(n)) return null;
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  }
+  var open = str.indexOf("("), close = str.lastIndexOf(")");
+  if (open < 0 || close < 0) return null;
+  var parts = str.slice(open + 1, close).split(",");
+  if (parts.length < 3) return null;
+  if (str.indexOf("rgb") === 0){
+    return [parseInt(parts[0], 10) || 0, parseInt(parts[1], 10) || 0, parseInt(parts[2], 10) || 0];
+  }
+  if (str.indexOf("hsl") === 0){
+    var h = (parseFloat(parts[0]) || 0) / 360;
+    var s2 = parseFloat(parts[1]) / 100, l = parseFloat(parts[2]) / 100;
+    function hue2rgb(pp2, q, t){ if (t < 0) t += 1; if (t > 1) t -= 1; if (t < 1/6) return pp2 + (q - pp2) * 6 * t; if (t < 1/2) return q; if (t < 2/3) return pp2 + (q - pp2) * (2/3 - t) * 6; return pp2; }
+    if (s2 === 0) return [Math.round(l * 255), Math.round(l * 255), Math.round(l * 255)];
+    var q2 = l < 0.5 ? l * (1 + s2) : l + s2 - l * s2, pp = 2 * l - q2;
+    return [Math.round(hue2rgb(pp, q2, h + 1/3) * 255), Math.round(hue2rgb(pp, q2, h) * 255), Math.round(hue2rgb(pp, q2, h - 1/3) * 255)];
+  }
+  return null;
+}
+function effortAccent(v){
+  var lite = [14, 124, 102], max = [192, 57, 43];
+  var primary = parseColorRgb(getComputedStyle(document.documentElement).getPropertyValue("--primary")) || [103, 80, 164];
+  var c = v < 2 ? mixRgb(lite, primary, Math.max(0, Math.min(1, v - 1))) : mixRgb(primary, max, Math.max(0, Math.min(1, v - 2)));
+  return "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")";
+}
 function effortFill(){
   var bar = $("effortBar"); if (!bar) return;
   var v = parseFloat(bar.value) || state.effort;
   bar.style.setProperty("--fill", ((v - 1) / 2 * 100) + "%");
 }
+function paintEffortDynamic(){
+  var v = state.effort;
+  effortFill();
+  var chip = $("effortVal");
+  if (chip) chip.textContent = effortLabel(v) + " \u00b7 " + Math.round(v / 3 * 100) + "%";
+  var wrap = $("effortWrap");
+  if (wrap) wrap.style.setProperty("--effort-accent", effortAccent(v));
+  var lab = effortLabel(v);
+  document.querySelectorAll(".effort-tick").forEach(function(t){ t.classList.toggle("on", t.textContent.indexOf(lab) === 0); });
+}
 function paintEffortBar(){
   var bar = $("effortBar"); if (bar) bar.value = state.effort;
-  effortFill();
-  var names = ["", "Lite", "Medium", "Max"];
-  var chip = $("effortVal"); if (chip) chip.textContent = names[state.effort] || "Medium";
-  var wrap = $("effortWrap");
-  if (wrap){
-    var accent = state.effort === 1 ? "#0E7C66" : state.effort === 3 ? "#C0392B" :
-      (getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() || "#6750A4");
-    wrap.style.setProperty("--effort-accent", accent);
-  }
-  document.querySelectorAll(".effort-tick").forEach(function(t){
-    t.classList.toggle("on", parseInt(t.getAttribute("data-effort"), 10) === state.effort);
-  });
+  paintEffortDynamic();
 }
-function setEffort(n){
-  n = Math.min(3, Math.max(1, n));
-  if (n === state.effort){ paintEffortBar(); return; }
-  state.effort = n; paintEffortBar(); updateEffortUI();
+function setEffort(n, animate){
+  n = Math.round(Math.min(3, Math.max(1, n)) * 100) / 100;
+  state.effort = n;
+  if (animate) animateEffort(n); else paintEffortBar();
+  updateEffortUI();
 }
 function animateEffort(to){
   var bar = $("effortBar"); if (!bar) return;
   if (effortAnim) cancelAnimationFrame(effortAnim);
-  var from = parseFloat(bar.value) || state.effort, t0 = performance.now(), dur = 240;
+  var from = parseFloat(bar.value) || state.effort, t0 = performance.now(), dur = 260;
   function frame(t){
     var pr = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - pr, 3);
     bar.value = from + (to - from) * e;
@@ -745,16 +785,13 @@ function animateEffort(to){
   effortAnim = requestAnimationFrame(frame);
 }
 $("effortBar").addEventListener("input", function(){
-  effortFill();
-  var snapped = Math.round(parseFloat(this.value) || state.effort);
-  if (snapped !== state.effort) setEffort(snapped);
+  // Unfixed: the bar stays exactly where left — effort is a smooth 1.00-3.00 value.
+  state.effort = Math.round(Math.min(3, Math.max(1, parseFloat(this.value) || state.effort)) * 100) / 100;
+  paintEffortDynamic();
+  updateEffortUI();
 });
-$("effortBar").addEventListener("change", function(){ animateEffort(state.effort); });
 document.querySelectorAll(".effort-tick").forEach(function(t){
-  t.addEventListener("click", function(){
-    var n = parseInt(t.getAttribute("data-effort"), 10);
-    setEffort(n); animateEffort(n);
-  });
+  t.addEventListener("click", function(){ setEffort(parseInt(t.getAttribute("data-effort"), 10), true); });
 });
 function openMaxDialog(){
   paintSwitch($("maxAuthSwitch"), false);
@@ -802,11 +839,11 @@ function startScan(){
   if (state.scanning) return;
   var target = $("target").value.trim();
   if (!target){ snack("Enter a website, domain or IP first."); $("target").focus(); return; }
-  if (state.effort === 3 && !settings.maxConfirmed){
+  if (state.effort > 2 && !settings.maxConfirmed){
     openMaxDialog();
     return;
   }
-  var authorised = state.effort === 3;
+  var authorised = state.effort > 2;
   if (settings.rememberTarget) storeSet("labscan-last-target", target); else storeSet("labscan-last-target", null);
   $("actions").style.display = "none";
   state.done = null;
@@ -816,14 +853,14 @@ function startScan(){
   addStep("starting");
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
-    bruteLogin: state.effort === 3 && settings.labLoginEnabled,
+    bruteLogin: state.effort > 2 && settings.labLoginEnabled,
     credsText: settings.labLoginCreds,
     loginUrl: settings.labLoginUrl,
     userField: settings.labLoginUserField,
     passField: settings.labLoginPassField,
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
-    exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes,
+    exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
     resultView: settings.resultView
   };
   fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
@@ -956,6 +993,7 @@ function applySettingsUI(){
   paintSwitch($("toolPaths"), settings.paths);
   paintSwitch($("toolLogin"), settings.labLoginEnabled);
   paintSwitch($("toolActive"), settings.activeProbes);
+  paintSwitch($("toolUdp"), settings.udpScan);
   setVal("setLoginUrl", settings.labLoginUrl);
   setVal("setLoginUserField", settings.labLoginUserField);
   setVal("setLoginPassField", settings.labLoginPassField);
@@ -1011,16 +1049,18 @@ bindTool("toolSubs", "subdomains", "setSubSwitch");
 bindTool("toolPaths", "paths", "setPathsSwitch");
 bindTool("toolLogin", "labLoginEnabled", "setLoginSwitch");
 bindTool("toolActive", "activeProbes");
+bindTool("toolUdp", "udpScan");
 var GUIDES = {
   whois: { title: "WHOIS + IP info", body: '<ul class="ai-actions"><li>Looks up domain ownership/registrar records and the target IP network and approximate location.</li><li>Runs in every scan unless toggled off. Public data only.</li></ul>' },
   tls: { title: "TLS certificate audit", body: '<ul class="ai-actions"><li>Checks protocol version, cipher, expiry, hostname match and certificate chain on HTTPS targets.</li><li>Answers: is the connection modern and trustworthy?</li></ul>' },
   deep: { title: "Deep HTTP fingerprint", body: '<ul class="ai-actions"><li>Probes HTTP methods (OPTIONS/TRACE) and fingerprints the stack: server headers, generator tags, framework traces.</li><li>Medium effort and up. The Smart operator reads these findings to plan follow-ups.</li></ul>' },
   exposure: { title: "Exposure probes", body: '<ul class="ai-actions"><li>Fetches sensitive files (.env, .git/HEAD, keys, SQL backups, configs) and only flags them when the content proves exposure.</li><li>Medium effort and up. A bare 200 is not enough to be flagged.</li></ul>' },
   smart: { title: "Smart follow-up probes", body: '<ul class="ai-actions"><li>Content-verified checks triggered by what fingerprinting found: WordPress REST/XML-RPC, OpenAPI docs, Spring Actuator, GraphQL, security.txt.</li><li>Medium effort and up; the Smart operator can force the WordPress chain even at Lite.</li></ul>' },
-  subs: { title: "Subdomain brute force", body: '<ul class="ai-actions"><li>Resolves a 247-word dictionary against the domain, detects wildcard DNS, then probes each find on the web.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
-  paths: { title: "Path discovery", body: '<ul class="ai-actions"><li>Probes 304 sensitive paths (admin panels, backups, debug endpoints, config files), suppresses soft-404s, then content-verifies hits.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
+  subs: { title: "Subdomain brute force", body: '<ul class="ai-actions"><li>Resolves a 264-word dictionary against the domain, detects wildcard DNS, then probes each find on the web.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
+  paths: { title: "Path discovery", body: '<ul class="ai-actions"><li>Probes up to 359 sensitive paths (admin panels, backups, debug endpoints, config files), suppresses soft-404s, then content-verifies hits.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
   login: { title: "Lab login test", body: '<ul class="ai-actions"><li>Auto-discovers the login form (real field names + POST target), then tries known lab/default credentials from Settings.</li><li>Max effort only. Credentials live only in this device config file; bounded and throttled.</li></ul>' },
-  active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, unauthenticated Redis/Elasticsearch, SQL-error, reflection and open-redirect probes.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' }
+  udp: { title: "UDP packet scan", body: '<ul class="ai-actions"><li>Packet-level UDP probes (DNS, NTP, SNMP, SSDP, IKE, mDNS...) — open vs filtered read from replies and ICMP feedback. Works without root.</li><li>Effort 1.5 and up. On rooted/privileged devices extra external packet tools (nmap SYN) join in at Max.</li></ul>' },
+  active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, SMTP open relay, unauthenticated Redis/Elasticsearch/Memcached/Docker-API, SNMP public community, SQL-error, reflection, open-redirect, path-traversal, SSTI and CRLF probes, DNS zone transfer — intensities scale with the effort bar.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -1176,8 +1216,8 @@ export function startUi(port = 8790): void {
             return;
           }
           const cfg = loadConfig();
-          const effortRaw = opts.effort === undefined ? cfg.defaultEffort : parseInt(String(opts.effort), 10);
-          const effort = Number.isNaN(effortRaw) ? cfg.defaultEffort : Math.min(3, Math.max(1, effortRaw));
+          const effortRaw = opts.effort === undefined ? cfg.defaultEffort : parseFloat(String(opts.effort));
+          const effort = Number.isNaN(effortRaw) ? cfg.defaultEffort : Math.round(Math.min(3, Math.max(1, effortRaw)) * 100) / 100;
           const toRaw = parseInt(String(opts.timeoutMs ?? cfg.timeoutMs), 10);
           const timeoutMs = Number.isNaN(toRaw) ? cfg.timeoutMs : Math.min(5000, Math.max(200, toRaw));
           const str = (v: unknown, max: number, def: string): string =>
@@ -1209,6 +1249,7 @@ export function startUi(port = 8790): void {
                 exposureProbes: opts.exposureProbes === undefined ? cfg.exposureProbes : !!opts.exposureProbes,
                 smartProbes: opts.smartProbes === undefined ? cfg.smartProbes : !!opts.smartProbes,
                 activeProbes: opts.activeProbes === undefined ? cfg.activeProbes : !!opts.activeProbes,
+                udp: opts.udp === undefined ? cfg.udpScan : !!opts.udp,
               },
               r,
               (msg) => send({ type: "step", msg }),

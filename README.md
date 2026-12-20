@@ -228,3 +228,37 @@ credentials.
   Elasticsearch checks, SQL-error / reflection / open-redirect web probes,
   plus dangling-CNAME subdomain-takeover detection at any effort.
   CLI: `--active-probes` / `--no-active-probes`.
+
+## Continuous effort bar, more offensive payloads & packet-level device tools
+
+The effort bar is now **unfixed**: a smooth 1.00–3.00 continuum (no snapping
+to Lite/Medium/Max — ticks are just tap landmarks). The chip shows the
+nearest label + intensity % (e.g. `Medium · 79%`) and the accent colour
+morphs continuously teal → dynamic primary → red. Intensity scales the work:
+
+| Effort | Behaviour |
+|---|---|
+| 1.0 | top ports, header/cookie/TLS audit, light recon |
+| 1.4+ | content-verified exposure probes phase in |
+| 1.5+ | deep HTTP fingerprint + UDP packet scan + login-surface mapping |
+| 1.6+ | smart follow-up probes (operator can force earlier for WordPress) |
+| 1→2 | extra ports scale in smoothly (24 → 1,000 ports) |
+| >2.0 | brute phases start — wordlist fraction and login attempts scale with effort (partial at 2.4 ≈ 106/264 subdomains, 144/359 paths; full at 3.0). The one-time authorised dialog triggers here. |
+
+Payloads grew to **264 subdomains, 359 paths, 106 credential pairs**
+(incl. pfSense/OPNsense, Grafana, Portainer, Jenkins, GitLab, Sonar,
+Zabbix, Kali, Docker…). Active probes gained path-traversal (`/etc/passwd`),
+SSTI arithmetic, and CRLF/header-injection payloads.
+
+**Device / packet-level tools** (`src/device.ts`, `src/packets.ts`): every
+scan starts with a capability check (Android/Termux, root signals via
+su/Magisk paths, uid, external tools like nmap/tcpdump/tshark/hping3).
+- *Privileged/rooted:* packet-level mode — connected-UDP packet scan
+  (DNS/NTP/SNMP/SSDP/IKE/mDNS…, open vs filtered from replies + ICMP),
+  hand-built SNMPv1 probe, and (Max + active probes) an external nmap SYN
+  scan, via `su -c` on rooted Android when needed.
+- *Non-root:* automatically falls back to non-root techniques (TCP connect
+  scan, connected-UDP, banners) and says so in the report's Device section.
+New active scripts: SMTP open-relay, unauthenticated Memcached stats and
+Docker API, SNMP `public` community, and a hand-built DNS AXFR
+zone-transfer probe. Toggle: **UDP packet scan** (`udpScan`, `--no-udp`).

@@ -3,6 +3,8 @@ import * as netx from "./net";
 import * as httpx from "./http";
 import * as brute from "./brute";
 import { runOperator } from "./operator";
+import { getCapabilities } from "./device";
+import * as packets from "./packets";
 import { SUBDOMAINS, PATHS_BIG, CREDS_DEFAULT, LOGIN_PATHS, type CredPair } from "./wordlists";
 
 export interface ScanOptions {
@@ -23,6 +25,7 @@ export interface ScanOptions {
   exposureProbes?: boolean; // tool toggle (Medium+); default true
   smartProbes?: boolean; // tool toggle (Medium+); default true
   activeProbes?: boolean; // tool toggle (Max + authorised); default false (opt-in)
+  udp?: boolean; // tool toggle: packet-level UDP scan; default true
 }
 
 export interface Target {
@@ -63,7 +66,7 @@ export function parseTarget(raw: string): Target {
 }
 
 export function effortName(e: number): string {
-  return e === 1 ? "LITE" : e === 3 ? "MAX" : "MEDIUM";
+  return e < 1.5 ? "LITE" : e < 2.5 ? "MEDIUM" : "MAX";
 }
 
 function hostForUrl(host: string): string {
@@ -230,6 +233,14 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     subFollowChecked: 0, loginFormUrl: null, discoveredLogin: null, operatorActions: 0,
   };
 
+  // ---- 0. Device capability check (root/packet tools vs non-root fallback) ----
+  const caps = getCapabilities();
+  step("device capability check");
+  r.info("Device", caps.mode === "packet" ? "Packet-level tools available" : "Non-root fallback mode", caps.detail);
+  const extTools = Object.entries(caps.tools).filter(([, v]) => v).map(([k]) => k);
+  if (extTools.length) r.info("Device", "External tools found", extTools.join(", "));
+  else r.info("Device", "External packet tools", "none found (nmap/tcpdump/tshark) — built-in TCP/UDP techniques in use");
+
   // ---- 1. DNS ----
   step("DNS records");
   let dnsInfo: netx.DnsInfo;
@@ -300,7 +311,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
 
   // ---- 3. Ports ----
   step(`port scan (${ip})`);
-  const portList = opts.effort === 1 ? netx.TOP_PORTS : [...netx.TOP_PORTS, ...netx.EXTRA_PORTS];
+  // Continuous effort: extra ports scale in smoothly between effort 1 and 2.
+  const extraCount = Math.round(Math.min(1, Math.max(0, opts.effort - 1)) * netx.EXTRA_PORTS.length);
+  const portList = [...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)];
   facts.checkedPorts = portList.length;
   const open = await netx.scanPorts(ip, portList, opts.timeoutMs, 64);
   facts.openPorts = open;
@@ -320,6 +333,20 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     }
   }
 
+  // ---- 3b. Packet-level UDP scan (connected-UDP; works without root) ----
+  if (opts.udp !== false && opts.effort >= 1.5) {
+    step(`UDP packet scan (${ip})`);
+    const udpRes = await packets.udpScan(ip);
+    let udpOpen = 0;
+    for (const u of udpRes) {
+      if (u.state === "open") {
+        udpOpen++;
+        r.add(u.port === 161 ? "WARN" : "INFO", "UDP ports", `UDP ${u.port} open (${u.service})`, u.detail);
+      }
+    }
+    r.info("UDP ports", "UDP scan summary", `${udpOpen} open, ${udpRes.length - udpOpen} filtered of 12 probed (closed ports omitted)`);
+  }
+
   // ---- 4. HTTP / TLS ----
   step("HTTP + TLS audit");
   let scheme: string | null = null;
@@ -333,7 +360,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   if (scheme) {
     const defPort = scheme === "https" ? 443 : 80;
     baseUrl = `${scheme}://${hostForUrl(target.host)}${port === defPort ? "" : ":" + port}`;
-    const out = await httpx.httpAudit(r, scheme, target.host, port, opts.deepHttp === false ? 1 : opts.effort);
+    const out = await httpx.httpAudit(r, scheme, target.host, port, opts.deepHttp === false ? 1 : opts.effort >= 1.5 ? 2 : 1);
     if (scheme === "https" && opts.tls !== false) await httpx.tlsAudit(r, target.host, port);
     else if (scheme === "https") r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
     if (out) {
@@ -354,8 +381,8 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     facts.operatorActions = op.actions;
     if (out && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
       step("exposure + smart follow-up probes");
-      if (opts.effort >= 2 && opts.exposureProbes !== false) await httpx.exposureProbes(r, baseUrl);
-      if (opts.smartProbes !== false && (opts.effort >= 2 || op.forceSmart)) await httpx.smartProbes(r, baseUrl);
+      if (opts.effort >= 1.4 && opts.exposureProbes !== false) await httpx.exposureProbes(r, baseUrl);
+      if (opts.smartProbes !== false && (opts.effort >= 1.6 || op.forceSmart)) await httpx.smartProbes(r, baseUrl);
     }
   } else {
     r.info("HTTP", "No HTTP/HTTPS service found", `neither 80 nor 443 open on ${ip}`);
@@ -370,17 +397,20 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   }
 
   // ---- 5. Brute-force phases (MAX effort, authorised only) ----
-  if (opts.effort >= 3) {
-    step("brute-force phases (MAX)");
+  if (opts.effort > 2) {
+    step(`brute-force phases (effort ${opts.effort})`);
     if (!opts.authorised) {
       r.warn("Brute force", "Skipped — authorisation required",
         "re-run with --authorised (lab/CTF or written permission only)");
     } else {
+      // Continuous brute intensity: fraction of wordlists scales 2.0 -> 3.0.
+      const bruteFrac = Math.min(1, Math.max(0, opts.effort - 2));
       if (opts.subdomains === false) {
         r.info("Brute force", "Subdomain brute skipped", "disabled in settings/config");
       } else if (!target.isIp) {
-        step(`subdomain brute force (${SUBDOMAINS.length} words)`);
-        const subs = await brute.bruteSubdomains(target.host, SUBDOMAINS, 40);
+        const subWords = SUBDOMAINS.slice(0, Math.max(10, Math.round(bruteFrac * SUBDOMAINS.length)));
+        step(`subdomain brute force (${subWords.length} of ${SUBDOMAINS.length} words)`);
+        const subs = await brute.bruteSubdomains(target.host, subWords, 40);
         facts.subsFound = subs.found.map((s) => s.host);
         facts.subsTried = subs.tried;
         facts.wildcard = subs.wildcard;
@@ -406,8 +436,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       if (opts.paths === false) {
         r.info("Brute force", "Path brute skipped", "disabled in settings/config");
       } else if (baseUrl) {
-        step(`path brute force (${PATHS_BIG.length} paths)`);
-        const paths = await brute.brutePaths(baseUrl, PATHS_BIG, 15);
+        const pathList = PATHS_BIG.slice(0, Math.max(10, Math.round(bruteFrac * PATHS_BIG.length)));
+        step(`path brute force (${pathList.length} of ${PATHS_BIG.length} paths)`);
+        const paths = await brute.brutePaths(baseUrl, pathList, 15);
         facts.pathInteresting = paths.hits.length;
         facts.pathTried = paths.tried;
         step("verifying interesting paths (content check)");
@@ -447,6 +478,40 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
           if (es.found) r.fail("Active probes", "Elasticsearch HTTP API open without auth", es.detail);
           else r.info("Active probes", "Elasticsearch auth check", es.detail);
         }
+        if (openSet.has(25)) {
+          step("active probe: SMTP open-relay check");
+          const sm = await brute.checkSmtpOpenRelay(ip, 25);
+          if (sm.found) r.warn("Active probes", "SMTP may be an open relay", sm.detail);
+          else r.info("Active probes", "SMTP relay check", sm.detail);
+        }
+        if (openSet.has(11211)) {
+          step("active probe: Memcached unauthenticated check");
+          const mc = await brute.checkMemcached(ip, 11211);
+          if (mc.found) r.fail("Active probes", "Memcached stats readable without auth", mc.detail);
+          else r.info("Active probes", "Memcached auth check", mc.detail);
+        }
+        if (openSet.has(2375)) {
+          step("active probe: Docker API unauthenticated check");
+          const dk = await brute.checkDockerApi(ip, 2375);
+          if (dk.found) r.fail("Active probes", "Docker remote API open without auth", dk.detail);
+          else r.info("Active probes", "Docker API auth check", dk.detail);
+        }
+        step("active probe: SNMP public community");
+        const sn = await packets.snmpProbe(ip);
+        if (sn.found) r.warn("Active probes", "SNMP answers community 'public'", sn.detail);
+        else r.info("Active probes", "SNMP public-community check", sn.detail);
+        if (caps.packetLevel && caps.tools.nmap) {
+          step("external SYN scan (nmap)");
+          const syn = await packets.runExternalSynScan(ip);
+          if (syn) r.info("Active probes", "External SYN scan (nmap)", syn.length ? `open: ${syn.join(", ")}` : "no open ports among top 100");
+          else r.info("Active probes", "External SYN scan unavailable", "nmap needs root/privileges here — connect-scan results already collected");
+        }
+        if (!target.isIp) {
+          step("active probe: DNS zone transfer (AXFR)");
+          const ax = await brute.checkZoneTransfer(target.host);
+          if (ax.found) r.fail("Active probes", "DNS zone transfer permitted", ax.detail);
+          else r.info("Active probes", "DNS zone-transfer check", ax.detail);
+        }
       }
 
       if (opts.bruteLogin) {
@@ -481,7 +546,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
             if (parsed.length) pairs = parsed;
           }
           const res = await brute.bruteLogin(loginUrl, pairs, {
-            maxAttempts: Math.min(250, Math.max(120, pairs.length)), delayMs: 250, userField, passField,
+            maxAttempts: Math.min(250, Math.round(40 + bruteFrac * 210)), delayMs: 250, userField, passField,
           });
           facts.loginTried = res.tried;
           if (res.found) {

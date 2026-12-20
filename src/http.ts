@@ -399,4 +399,31 @@ export async function activeWebProbes(r: Report, baseUrl: string): Promise<void>
   } catch {
     r.info(S, "Open redirect probe negative", "request failed");
   }
+
+  const trav = await fetchBody(b + "/?file=....//....//....//etc/passwd");
+  if (trav && /^root:/m.test(trav.text)) {
+    r.fail(S, "Path traversal reads /etc/passwd", "probe returned the system password file");
+  } else {
+    r.info(S, "Path traversal probe negative", "no /etc/passwd content returned");
+  }
+
+  const ssti = await fetchBody(b + "/?name=" + encodeURIComponent("{{1337*7}}"));
+  if (ssti && ssti.text.includes("9359") && !ssti.text.includes("{{1337*7}}")) {
+    r.warn(S, "Possible SSTI (template evaluation)", "{{1337*7}} was evaluated to 9359 in the response");
+  } else {
+    r.info(S, "SSTI probe negative", "template marker not evaluated");
+  }
+
+  try {
+    const res2 = await fetchT(b + "/?next=%0d%0aSet-Cookie:%20labscan-crlf=1", { redirect: "manual" });
+    const sc = res2.headers.get("set-cookie") ?? "";
+    try { await res2.body?.cancel(); } catch { /* ignore */ }
+    if (sc.includes("labscan-crlf=1")) {
+      r.warn(S, "CRLF/header injection honoured", "injected Set-Cookie header appeared in the response");
+    } else {
+      r.info(S, "CRLF probe negative", "no injected header in response");
+    }
+  } catch {
+    r.info(S, "CRLF probe negative", "request failed");
+  }
 }

@@ -48,7 +48,7 @@ export async function runOperator(
   if (fpText.includes("wordpress")) {
     actions++;
     if (ctx.smartProbesEnabled) forceSmart = true;
-    r.info(S, "Decision: WordPress chain", ctx.effort < 2
+    r.info(S, "Decision: WordPress chain", ctx.effort < 1.6
       ? "fingerprint shows WordPress — running targeted WP REST/XML-RPC follow-ups even at Lite"
       : "fingerprint shows WordPress — WP REST/XML-RPC follow-ups prioritised");
   }
@@ -94,7 +94,7 @@ export async function runOperator(
 
   // 6) Medium+: map the login surface now (recon only, no credentials).
   //    The Max lab-login phase reuses this exact form instead of searching again.
-  if (ctx.baseUrl && ctx.effort >= 2) {
+  if (ctx.baseUrl && ctx.effort >= 1.5) {
     step("smart operator: mapping login surface");
     discoveredLogin = await discoverLoginForm(ctx.baseUrl, null, LOGIN_PATHS);
     if (discoveredLogin) {

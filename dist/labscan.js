@@ -19,7 +19,7 @@ function usage() {
         "",
         "OPTIONS",
         "  --effort 1|2|3        1 Lite (fast recon, plain-words summary) · 2 Medium ·",
-        "                        3 Max (+ subdomain/path/login brute force)   [default: config, else 2]",
+        "                        3 Max (+ subdomain/path/login brute force)   [default: config, else 2; decimals allowed, e.g. 2.4]",
         "  --authorised          confirm you own the target or have written permission",
         "                        (required for brute-force phases at effort 3)",
         "  --brute-login         also try default/lab credentials on the login form",
@@ -58,7 +58,7 @@ function parseArgs(argv) {
         userField: cfg.labLoginUserField, passField: cfg.labLoginPassField, timeoutMs: cfg.timeoutMs,
         subdomains: cfg.subdomains, paths: cfg.paths,
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
-        exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes,
+        exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
         ui: false, uiPort: 8790,
     };
     for (let i = 0; i < argv.length; i++) {
@@ -70,9 +70,11 @@ function parseArgs(argv) {
                 console.log(usage());
                 process.exit(0);
                 break;
-            case "--effort":
-                a.effort = Math.min(3, Math.max(1, parseInt(next(), 10) || 2));
+            case "--effort": {
+                const ev = parseFloat(next());
+                a.effort = Number.isNaN(ev) ? a.effort : Math.round(Math.min(3, Math.max(1, ev)) * 100) / 100;
                 break;
+            }
             case "--authorised":
             case "--authorized":
                 a.authorised = true;
@@ -152,6 +154,12 @@ function parseArgs(argv) {
             case "--no-active-probes":
                 a.activeProbes = false;
                 break;
+            case "--no-udp":
+                a.udp = false;
+                break;
+            case "--udp":
+                a.udp = true;
+                break;
             case "--ui":
                 a.ui = true;
                 break;
@@ -163,7 +171,10 @@ function parseArgs(argv) {
                         a.uiPort = p;
                 }
                 else if (arg.startsWith("--effort=")) {
-                    a.effort = Math.min(3, Math.max(1, parseInt(arg.slice(9), 10) || 2));
+                    {
+                        const ev = parseFloat(arg.slice(9));
+                        a.effort = Number.isNaN(ev) ? a.effort : Math.round(Math.min(3, Math.max(1, ev)) * 100) / 100;
+                    }
                 }
                 else if (arg.startsWith("--")) {
                     console.error(`unknown option: ${arg}`);
@@ -219,6 +230,7 @@ async function main() {
         exposureProbes: args.exposureProbes,
         smartProbes: args.smartProbes,
         activeProbes: args.activeProbes,
+        udp: args.udp,
     };
     const t0 = Date.now();
     const r = new report_1.Report();

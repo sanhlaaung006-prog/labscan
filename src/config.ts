@@ -27,6 +27,7 @@ export interface LabConfig {
   exposureProbes: boolean; // tool toggle: verified exposure probes (Medium+)
   smartProbes: boolean; // tool toggle: smart follow-up probes (Medium+)
   activeProbes: boolean; // tool toggle: active attack probes (Max+authorised, opt-in)
+  udpScan: boolean; // tool toggle: packet-level UDP scan (effort >= 1.5)
   maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
   resultView: ResultView; // UI: how results are shown first
 }
@@ -50,6 +51,7 @@ export const DEFAULT_CONFIG: LabConfig = {
   exposureProbes: true,
   smartProbes: true,
   activeProbes: false,
+  udpScan: true,
   maxConfirmed: false,
   resultView: "both",
 };
@@ -67,8 +69,8 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
   const r = raw as Record<string, unknown>;
   if (r.theme === "system" || r.theme === "light" || r.theme === "dark") out.theme = r.theme;
   if (typeof r.seed === "string" && SEED_RE.test(r.seed)) out.seed = r.seed.toUpperCase();
-  const eff = parseInt(String(r.defaultEffort ?? ""), 10);
-  if (eff >= 1 && eff <= 3) out.defaultEffort = eff;
+  const eff = parseFloat(String(r.defaultEffort ?? ""));
+  if (!Number.isNaN(eff) && eff >= 1 && eff <= 3) out.defaultEffort = Math.round(eff * 100) / 100;
   const to = parseInt(String(r.timeoutMs ?? ""), 10);
   if (!Number.isNaN(to)) out.timeoutMs = Math.min(5000, Math.max(200, to));
   if (typeof r.subdomains === "boolean") out.subdomains = r.subdomains;
@@ -86,7 +88,7 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
-  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "maxConfirmed"] as const) {
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "maxConfirmed"] as const) {
     if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   }
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {

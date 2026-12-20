@@ -30,6 +30,7 @@ exports.DEFAULT_CONFIG = {
     exposureProbes: true,
     smartProbes: true,
     activeProbes: false,
+    udpScan: true,
     maxConfirmed: false,
     resultView: "both",
 };
@@ -47,9 +48,9 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.theme = r.theme;
     if (typeof r.seed === "string" && SEED_RE.test(r.seed))
         out.seed = r.seed.toUpperCase();
-    const eff = parseInt(String(r.defaultEffort ?? ""), 10);
-    if (eff >= 1 && eff <= 3)
-        out.defaultEffort = eff;
+    const eff = parseFloat(String(r.defaultEffort ?? ""));
+    if (!Number.isNaN(eff) && eff >= 1 && eff <= 3)
+        out.defaultEffort = Math.round(eff * 100) / 100;
     const to = parseInt(String(r.timeoutMs ?? ""), 10);
     if (!Number.isNaN(to))
         out.timeoutMs = Math.min(5000, Math.max(200, to));
@@ -75,7 +76,7 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     }
     if (typeof r.rememberTarget === "boolean")
         out.rememberTarget = r.rememberTarget;
-    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "maxConfirmed"]) {
+    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "maxConfirmed"]) {
         if (typeof r[k] === "boolean")
             out[k] = r[k];
     }

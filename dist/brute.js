@@ -14,8 +14,13 @@ exports.followUpSubdomains = followUpSubdomains;
 exports.checkFtpAnonymous = checkFtpAnonymous;
 exports.checkRedisNoAuth = checkRedisNoAuth;
 exports.checkElasticNoAuth = checkElasticNoAuth;
+exports.checkSmtpOpenRelay = checkSmtpOpenRelay;
+exports.checkMemcached = checkMemcached;
+exports.checkDockerApi = checkDockerApi;
+exports.checkZoneTransfer = checkZoneTransfer;
 const node_dns_1 = require("node:dns");
 const node_net_1 = __importDefault(require("node:net"));
+const node_dgram_1 = __importDefault(require("node:dgram"));
 async function mapLimit(items, limit, fn) {
     const out = new Array(items.length);
     let idx = 0;
@@ -357,5 +362,122 @@ async function checkElasticNoAuth(host, port = 9200) {
     }
     catch (e) {
         return { found: false, detail: `no HTTP response (${String(e?.message ?? e).slice(0, 60)})` };
+    }
+}
+/** SMTP open-relay probe: can this server relay mail to an external address? */
+async function checkSmtpOpenRelay(host, port = 25) {
+    const buf = await tcpTalk(host, port, [
+        { delay: 500, data: "EHLO lab.local\r\n" },
+        { delay: 600, data: "MAIL FROM:<lab@lab.local>\r\n" },
+        { delay: 600, data: "RCPT TO:<external@example.com>\r\n" },
+        { delay: 300, data: "RSET\r\nQUIT\r\n" },
+    ]);
+    const accepts = (buf.match(/^250[ -]/gm) ?? []).length;
+    if (/^220 /m.test(buf) && accepts >= 3 && !/^5\d\d[ -]/m.test(buf)) {
+        return { found: true, detail: "server accepted an external recipient (250) — open relay risk" };
+    }
+    if (/^220 /m.test(buf))
+        return { found: false, detail: "external recipient refused" };
+    return { found: false, detail: buf ? `no SMTP dialogue: ${buf.replace(/\s+/g, " ").slice(0, 80)}` : "no SMTP response" };
+}
+/** Memcached unauthenticated stats probe (TCP mode). */
+async function checkMemcached(host, port = 11211) {
+    const buf = await tcpTalk(host, port, [{ delay: 300, data: "stats\r\n" }]);
+    if (/STAT (pid|version|uptime|pointer_size)/.test(buf)) {
+        return { found: true, detail: "stats readable without authentication" };
+    }
+    return { found: false, detail: buf ? "no stats reply (auth required or not memcached)" : "no response" };
+}
+/** Docker remote API unauthenticated check (tcp/2375). */
+async function checkDockerApi(host, port = 2375) {
+    try {
+        const ctl = new AbortController();
+        const t = setTimeout(() => ctl.abort(), 5000);
+        let res;
+        try {
+            res = await fetch(`http://${host}:${port}/version`, { headers: { "user-agent": UA }, signal: ctl.signal });
+        }
+        finally {
+            clearTimeout(t);
+        }
+        const text = await res.text().catch(() => "");
+        if (res.status === 200 && /"ApiVersion"|"Version"/.test(text)) {
+            return { found: true, detail: "Docker API /version readable without auth — remote code execution risk" };
+        }
+        return { found: false, detail: `HTTP ${res.status}${res.status === 401 || res.status === 403 ? " (auth required)" : ""}` };
+    }
+    catch (e) {
+        return { found: false, detail: `no response (${String(e?.message ?? e).slice(0, 60)})` };
+    }
+}
+/**
+ * DNS zone-transfer (AXFR) probe: hand-built DNS packet (type 252) over UDP
+ * to the domain's authoritative NS. Large zones normally need TCP, so a
+ * truncated answer (TC bit) also counts as transfer permitted.
+ */
+async function checkZoneTransfer(domain) {
+    try {
+        const nss = await node_dns_1.promises.resolveNs(domain);
+        if (!nss.length)
+            return { found: false, detail: "no NS records" };
+        const nsHost = nss[0].replace(/\.$/, "");
+        let server = nsHost;
+        try {
+            const ips = await node_dns_1.promises.resolve4(nsHost);
+            if (ips.length)
+                server = ips[0];
+        }
+        catch { /* fall back to hostname */ }
+        const labels = domain.replace(/\.$/, "").split(".").filter(Boolean)
+            .map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l, "utf8")]));
+        const header = Buffer.alloc(12);
+        header.writeUInt16BE(Math.floor(Math.random() * 65535), 0);
+        header.writeUInt16BE(0x0100, 2);
+        header.writeUInt16BE(1, 4);
+        const tail = Buffer.from([0x00, 0x00, 0xfc, 0x00, 0x01]); // AXFR, IN
+        const packet = Buffer.concat([header, ...labels, tail]);
+        return await new Promise((resolve) => {
+            const sock = node_dgram_1.default.createSocket("udp4");
+            let done = false;
+            const finish = (found, detail) => {
+                if (done)
+                    return;
+                done = true;
+                try {
+                    sock.close();
+                }
+                catch { /* ignore */ }
+                resolve({ found, detail });
+            };
+            const timer = setTimeout(() => finish(false, `no AXFR answer from ${nsHost}`), 4000);
+            sock.on("error", () => { clearTimeout(timer); finish(false, `AXFR unreachable at ${nsHost}`); });
+            sock.on("message", (msg) => {
+                clearTimeout(timer);
+                if (msg.length < 12)
+                    return finish(false, "malformed DNS response");
+                const flags = msg.readUInt16BE(2);
+                const ancount = msg.readUInt16BE(6);
+                const rcode = flags & 0x000f;
+                const truncated = (flags & 0x0200) !== 0;
+                if (rcode !== 0)
+                    return finish(false, `AXFR refused by ${nsHost} (rcode ${rcode})`);
+                if (ancount > 1 || truncated) {
+                    return finish(true, `zone transfer permitted by ${nsHost}: ${ancount} answer record(s)${truncated ? ", truncated (TCP would continue)" : ""}`);
+                }
+                return finish(false, `AXFR returned no records from ${nsHost}`);
+            });
+            sock.bind(0, () => {
+                try {
+                    sock.send(packet, 53, server);
+                }
+                catch {
+                    clearTimeout(timer);
+                    finish(false, "AXFR send failed");
+                }
+            });
+        });
+    }
+    catch (e) {
+        return { found: false, detail: `AXFR check failed (${String(e?.message ?? e).slice(0, 80)})` };
     }
 }
