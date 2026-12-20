@@ -34,6 +34,7 @@ exports.DEFAULT_CONFIG = {
     reverseEngineering: true,
     proxyMode: "off",
     proxyUrl: "",
+    scanMode: "auto",
     maxConfirmed: false,
     resultView: "both",
 };
@@ -87,6 +88,8 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.proxyMode = r.proxyMode;
     if (typeof r.proxyUrl === "string")
         out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
+    if (r.scanMode === "auto" || r.scanMode === "attack")
+        out.scanMode = r.scanMode;
     if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
         out.resultView = r.resultView;
     }

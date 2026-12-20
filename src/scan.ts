@@ -6,7 +6,8 @@ import { runOperator } from "./operator";
 import { getCapabilities } from "./device";
 import { ensureProxy, type ProxyMode } from "./proxy";
 import { loadConfig } from "./config";
-import { analyzeUrlSample } from "./reverse";
+import { analyzeUrlSample, type ReAnalysis } from "./reverse";
+import { planAttack, type ImportedFinding } from "./importer";
 import * as packets from "./packets";
 import { SUBDOMAINS, PATHS_BIG, CREDS_DEFAULT, LOGIN_PATHS, type CredPair } from "./wordlists";
 
@@ -32,6 +33,8 @@ export interface ScanOptions {
   reverse?: boolean; // tool toggle: automated RE triage of found artifacts; default true
   proxyMode?: ProxyMode; // anonymity: off | custom | tor-auto (falls back to config file)
   proxyUrl?: string;
+  mode?: "auto" | "attack"; // auto: recon -> tests -> late attack; attack: advanced methods first
+  importedFindings?: ImportedFinding[]; // attack mode: findings targeted from an imported report
 }
 
 export interface Target {
@@ -224,14 +227,30 @@ function buildSummary(r: Report, t: Target, f: Facts): string[] {
  * Full scan pipeline. Fills `r` (header, findings, summary) and reports
  * progress via `step`. Returns 0 on completion, 1 if the host did not resolve.
  */
+function reportReAnalysis(r: Report, a: ReAnalysis): void {
+  r.info("Reverse engineering", `Sample ${a.name}`,
+    `${a.format} · ${a.size} bytes · sha256 ${a.sha256.slice(0, 16)}… · entropy ${a.entropy.toFixed(2)} · ${a.stringsCount} strings`);
+  if (a.entries.length) r.info("Reverse engineering", "Archive entries", `${a.entries.length} files (e.g. ${a.entries.slice(0, 4).join(", ")})`);
+  if (a.permissions.length) r.info("Reverse engineering", "APK permissions referenced", a.permissions.slice(0, 10).join(", "));
+  if (a.indicators.urls.length) r.info("Reverse engineering", "Embedded URLs", a.indicators.urls.slice(0, 5).join(" · "));
+  if (a.indicators.ips.length) r.info("Reverse engineering", "Embedded IPs", a.indicators.ips.slice(0, 5).join(", "));
+  if (a.indicators.secrets.length) r.fail("Reverse engineering", "Hardcoded secret indicators", a.indicators.secrets.join(" · "));
+  if (a.indicators.suspicious.length) {
+    r.add(a.highInterest ? "FAIL" : "WARN", "Reverse engineering", "Capability strings found", a.indicators.suspicious.join(" · "));
+  }
+  for (const n of a.notes) r.info("Reverse engineering", "Note", n);
+  r.info("Reverse engineering", "RE triage verdict", a.verdict);
+}
+
 export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) => void): Promise<number> {
   const scanStartedAt = Date.now();
   const target = parseTarget(opts.target);
+  const isAttack = opts.mode === "attack";
   r.header =
     `LabScope — authorised lab/CTF security audit\n` +
     `Target: ${target.display}   Host: ${target.host}\n` +
     `Date: ${new Date().toISOString()}\n` +
-    `Effort: L${opts.effort} (${effortName(opts.effort)})${opts.authorised ? " · authorised=YES" : " · authorised=no (brute phases gated off)"}`;
+    `Effort: L${opts.effort} (${effortName(opts.effort)})${isAttack ? " · MODE=ATTACK" : ""}${opts.authorised ? " · authorised=YES" : " · authorised=no (brute phases gated off)"}`;
 
   const facts: Facts = {
     ips: [], cname: null, geoSentence: null, checkedPorts: 0, openPorts: [],
@@ -326,11 +345,26 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     facts.geoSentence = await geoLookup(r, ip);
   }
 
+  // ---- 2b. Attack mode: imported findings -> strike plan ----
+  const attackPlan = isAttack ? planAttack(opts.importedFindings ?? []) : null;
+  if (isAttack && attackPlan) {
+    step("attack mode: strike plan");
+    const imp = opts.importedFindings ?? [];
+    if (imp.length) {
+      r.info("Attack import", `${imp.length} findings imported`,
+        `${attackPlan.failCount} fail · ${attackPlan.warnCount} warn — targeted first`);
+    } else {
+      r.info("Attack plan", "No imported report", "advanced methods run against the target as-is");
+    }
+    attackPlan.steps.slice(0, 6).forEach((s2, i) => r.info("Attack plan", `Step ${i + 1}`, s2));
+    if (attackPlan.ports.length) r.info("Attack plan", "Priority ports from report", attackPlan.ports.join(", "));
+  }
+
   // ---- 3. Ports ----
   step(`port scan (${ip})`);
   // Continuous effort: extra ports scale in smoothly between effort 1 and 2.
   const extraCount = Math.round(Math.min(1, Math.max(0, opts.effort - 1)) * netx.EXTRA_PORTS.length);
-  const portList = [...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)];
+  const portList = [...new Set([...(attackPlan?.ports ?? []), ...netx.TOP_PORTS, ...netx.EXTRA_PORTS.slice(0, extraCount)])];
   facts.checkedPorts = portList.length;
   const open = await netx.scanPorts(ip, portList, opts.timeoutMs, 64);
   facts.openPorts = open;
@@ -414,14 +448,14 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   }
 
   // ---- 5. Brute-force phases (MAX effort, authorised only) ----
-  if (opts.effort > 2) {
-    step(`brute-force phases (effort ${opts.effort})`);
+  if (opts.effort > 2 || isAttack) {
+    step(`brute-force phases (effort ${opts.effort}${isAttack ? ", attack mode" : ""})`);
     if (!opts.authorised) {
       r.warn("Brute force", "Skipped — authorisation required",
         "re-run with --authorised (lab/CTF or written permission only)");
     } else {
       // Continuous brute intensity: fraction of wordlists scales 2.0 -> 3.0.
-      const bruteFrac = Math.min(1, Math.max(0, opts.effort - 2));
+      const bruteFrac = Math.min(1, Math.max(isAttack ? 0.6 : 0, opts.effort - 2));
       if (opts.subdomains === false) {
         r.info("Brute force", "Subdomain brute skipped", "disabled in settings/config");
       } else if (!target.isIp) {
@@ -479,18 +513,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
                   baseUrl.replace(/\/+$/, "") + art.path,
                   art.path.split("/").pop() ?? art.path,
                 );
-                r.info("Reverse engineering", `Sample ${a.name}`,
-                  `${a.format} · ${a.size} bytes · sha256 ${a.sha256.slice(0, 16)}… · entropy ${a.entropy.toFixed(2)} · ${a.stringsCount} strings`);
-                if (a.entries.length) r.info("Reverse engineering", "Archive entries", `${a.entries.length} files (e.g. ${a.entries.slice(0, 4).join(", ")})`);
-                if (a.permissions.length) r.info("Reverse engineering", "APK permissions referenced", a.permissions.slice(0, 10).join(", "));
-                if (a.indicators.urls.length) r.info("Reverse engineering", "Embedded URLs", a.indicators.urls.slice(0, 5).join(" · "));
-                if (a.indicators.ips.length) r.info("Reverse engineering", "Embedded IPs", a.indicators.ips.slice(0, 5).join(", "));
-                if (a.indicators.secrets.length) r.fail("Reverse engineering", "Hardcoded secret indicators", a.indicators.secrets.join(" · "));
-                if (a.indicators.suspicious.length) {
-                  r.add(a.highInterest ? "FAIL" : "WARN", "Reverse engineering", "Capability strings found", a.indicators.suspicious.join(" · "));
-                }
-                for (const n of a.notes) r.info("Reverse engineering", "Note", n);
-                r.info("Reverse engineering", "RE triage verdict", a.verdict);
+                reportReAnalysis(r, a);
               } catch (e) {
                 r.warn("Reverse engineering", `Analysis failed: ${art.path}`, String((e as Error)?.message ?? e).slice(0, 120));
               }
@@ -501,9 +524,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         }
       }
 
-      if (opts.activeProbes) {
+      if (opts.activeProbes || isAttack) {
         if (baseUrl) {
-          step("active attack probes (authorised Max)");
+          step(isAttack ? "active attack probes (attack mode)" : "active attack probes (authorised Max)");
           await httpx.activeWebProbes(r, baseUrl);
         }
         const openSet = new Set(facts.openPorts.map((o) => o.port));
@@ -604,6 +627,18 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
             r.info("Brute force", "No default credentials worked", `tried ${res.tried} at ${loginUrl}`);
           }
         }
+      }
+    }
+  }
+
+  if (isAttack && opts.reverse !== false && attackPlan && attackPlan.artifactUrls.length) {
+    step(`reverse engineering: analysing ${Math.min(attackPlan.artifactUrls.length, 2)} imported artifact(s)`);
+    for (const u of attackPlan.artifactUrls.slice(0, 2)) {
+      try {
+        const a = await analyzeUrlSample(u, u.split("/").pop()?.split("?")[0] || "artifact");
+        reportReAnalysis(r, a);
+      } catch (e) {
+        r.warn("Reverse engineering", `Analysis failed: ${u}`, String((e as Error)?.message ?? e).slice(0, 120));
       }
     }
   }

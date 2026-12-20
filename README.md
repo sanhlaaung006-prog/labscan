@@ -371,3 +371,33 @@ core techniques.
   still persists to the config file.
 - **Minimal, fast motion:** 120–200ms transitions on tiles, switches,
   chevrons and card expansion only; `prefers-reduced-motion` disables them.
+
+## v8 — Auto / Attack slide mode, report import, appbar overlap fix
+
+A **Mode slide switch** (Auto | Attack, sliding thumb, ~0.18s) sits at the
+top of the Scan screen and is remembered in config (`scanMode`).
+
+- **Auto** (default) — the classic pipeline: recon first, vulnerability
+  tests next, offensive stages in the late stage, steered by the Smart
+  operator and the effort bar.
+- **Attack** — goes straight to advanced methods. Two ways to aim it:
+  1. **Import an existing vulnerability report** (Attack panel → *Import
+     report file*): LabScope JSON/Markdown reports and generic
+     severity-tagged text are parsed (`src/importer.ts`); the target is
+     filled in automatically and the findings become an **Attack plan** —
+     priority ports from the report are probed first, strike steps are
+     derived from the findings (Redis/ES/Docker/FTP/SMTP/SNMP/AXFR checks,
+     WP chain, SQL/web probes, login attacks…), and artifact URLs found in
+     the report go straight to RE triage.
+  2. **Or attack as-is**: brute phases and active probes run at any effort
+     (wordlist intensity floor 60% in attack mode), still authorised-gated
+     behind the same one-time confirmation as Max.
+  CLI parity: `--mode attack --import-report <file>` (target optional when
+  the report carries one).
+
+**Appbar overlap fixed.** The sticky "Scan a target" bar was 88%
+translucent with blur, so scrolled content bled through the title while it
+animated 34→21px and the subtitle snapped shut. The bar is now solid, gains
+a hairline border + shadow when compact, and title/subtitle animations are
+synced at 0.18s (subtitle collapses via max-height) — no more see-through
+overlap while scrolling.

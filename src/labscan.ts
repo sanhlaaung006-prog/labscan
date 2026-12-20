@@ -9,6 +9,7 @@ import { startUi } from "./ui";
 import { loadConfig } from "./config";
 import { analyzeBuffer, analyzeUrlSample, type ReAnalysis } from "./reverse";
 import { ensureProxy } from "./proxy";
+import { parseReportText, type ImportedFinding } from "./importer";
 import { basename } from "node:path";
 
 interface Args {
@@ -37,6 +38,8 @@ interface Args {
   proxyUrl: string;
   analyzeFile?: string;
   analyzeUrl?: string;
+  mode: string;
+  importReport?: string;
   ui: boolean;
   uiPort: number;
 }
@@ -78,6 +81,8 @@ function usage(): string {
     "  --no-reverse          skip automated RE triage of artifacts (or config)",
     "  --analyze <file>      reverse-engineering triage of a local file, then exit",
     "  --analyze-url <url>   RE triage of a remote sample (honours proxy flags)",
+    "  --mode auto|attack    auto: recon -> tests -> late attack; attack: advanced methods first",
+    "  --import-report <f>   attack mode: LabScope JSON/Markdown/text report to target its findings",
     "  CONFIG                labscan.config.json in the working directory (or",
     "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
     "  -h, --help            this help",
@@ -98,7 +103,7 @@ function parseArgs(argv: string[]): Args {
     subdomains: cfg.subdomains, paths: cfg.paths,
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
     exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
-    reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
+    reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
     ui: false, uiPort: 8790,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -140,6 +145,8 @@ function parseArgs(argv: string[]): Args {
       case "--reverse": a.reverse = true; break;
       case "--analyze": a.analyzeFile = next(); break;
       case "--analyze-url": a.analyzeUrl = next(); break;
+      case "--mode": a.mode = next(); break;
+      case "--import-report": a.importReport = next(); break;
       case "--no-udp": a.udp = false; break;
       case "--udp": a.udp = true; break;
       case "--ui": a.ui = true; break;
@@ -150,6 +157,10 @@ function parseArgs(argv: string[]): Args {
           if (!Number.isNaN(p) && p > 0) a.uiPort = p;
         } else if (arg.startsWith("--effort=")) {
           { const ev = parseFloat(arg.slice(9)); a.effort = Number.isNaN(ev) ? a.effort : Math.round(Math.min(3, Math.max(1, ev)) * 100) / 100; }
+        } else if (arg.startsWith("--mode=")) {
+          a.mode = arg.slice(7);
+        } else if (arg.startsWith("--import-report=")) {
+          a.importReport = arg.slice(16);
         } else if (arg.startsWith("--analyze-url=")) {
           a.analyzeUrl = arg.slice(14);
         } else if (arg.startsWith("--analyze=")) {
@@ -231,6 +242,19 @@ async function main(): Promise<void> {
     process.exit(a.highInterest ? 1 : 0);
   }
 
+  let importedFindings: ImportedFinding[] | undefined;
+  if (args.importReport) {
+    try {
+      const parsed = parseReportText(readFileSync(args.importReport, "utf8"));
+      importedFindings = parsed.findings;
+      if (!args.target && parsed.target) args.target = parsed.target;
+      console.error(`\u25b8 imported ${parsed.findings.length} findings from ${args.importReport}`);
+    } catch (e) {
+      console.error(`cannot read --import-report ${args.importReport}: ${(e as Error)?.message ?? e}`);
+      process.exit(2);
+    }
+  }
+
   if (!args.target) {
     console.error(usage());
     process.exit(2);
@@ -269,6 +293,8 @@ async function main(): Promise<void> {
     reverse: args.reverse,
     proxyMode: (["off", "custom", "tor-auto"].includes(args.proxyMode) ? args.proxyMode : "off") as ScanOptions["proxyMode"],
     proxyUrl: args.proxyUrl,
+    mode: (args.mode === "attack" ? "attack" : "auto") as ScanOptions["mode"],
+    importedFindings,
   };
 
   const t0 = Date.now();

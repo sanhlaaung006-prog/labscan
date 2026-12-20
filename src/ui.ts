@@ -15,6 +15,7 @@
 import http from "node:http";
 import { Report } from "./report";
 import { runScan, effortName } from "./scan";
+import type { ImportedFinding } from "./importer";
 import { loadConfig, saveConfig, sanitizeConfig, configPath } from "./config";
 import { ICON_PATHS } from "./icons";
 
@@ -63,8 +64,9 @@ const HTML = `<!doctype html>
   .ic.lg{width:34px;height:34px}
 
   /* Large top app bar that compacts on scroll */
-  .appbar{position:sticky;top:0;z-index:30;padding:calc(10px + env(safe-area-inset-top)) 16px 2px;
-    background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .appbar{position:sticky;top:0;z-index:30;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background:var(--surface);border-bottom:1px solid transparent;transition:border-color .18s ease,box-shadow .18s ease}
+  .appbar.compact{border-bottom-color:color-mix(in srgb,var(--outline-variant) 70%,transparent);box-shadow:0 10px 24px -18px rgba(0,0,0,.45)}
   .appbar-row{max-width:880px;margin:0 auto;display:flex;align-items:center;gap:12px}
   .logo{width:44px;height:44px;border-radius:14px;background:var(--primary-container);color:var(--on-primary-container);
     display:grid;place-items:center}
@@ -72,10 +74,10 @@ const HTML = `<!doctype html>
   .verchip{margin-left:auto;font-size:11.5px;font-weight:600;background:var(--secondary-container);
     color:var(--on-secondary-container);border-radius:99px;padding:5px 11px;white-space:nowrap}
   .page-title-wrap{max-width:880px;margin:0 auto;overflow:hidden}
-  #pageTitle{font-size:34px;line-height:1.15;font-weight:450;margin:16px 2px 2px;transition:font-size .22s ease,margin .22s ease}
-  .page-sub{font-size:14px;color:var(--on-surface-variant);margin:2px 2px 8px;line-height:1.45;transition:opacity .18s}
+  #pageTitle{font-size:34px;line-height:1.15;font-weight:450;margin:16px 2px 2px;transition:font-size .18s ease,margin .18s ease}
+  .page-sub{font-size:14px;color:var(--on-surface-variant);margin:2px 2px 8px;line-height:1.45;max-height:64px;overflow:hidden;transition:opacity .18s ease,max-height .18s ease,margin .18s ease}
   .appbar.compact #pageTitle{font-size:21px;margin-top:8px;font-weight:550}
-  .appbar.compact .page-sub{opacity:0;height:0;margin:0;overflow:hidden}
+  .appbar.compact .page-sub{opacity:0;max-height:0;margin-top:0;margin-bottom:0}
 
   main{max-width:880px;margin:0 auto;padding:6px 16px 128px}
   .lbl{font-size:14px;font-weight:600;margin:20px 2px 8px}
@@ -104,6 +106,13 @@ const HTML = `<!doctype html>
   .seg button.sel .check-ic{display:inline-flex}
   .seg button.sel .btn-ic{display:none}
   .seg.small button{min-height:44px;font-size:13.5px}
+  /* Mode slide switch (Auto / Attack) */
+  .mode-switch{position:relative;display:flex;padding:4px;border-radius:999px;background:var(--surface-container-high);border:1px solid var(--outline-variant)}
+  .mode-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:999px;background:var(--primary);transition:transform .18s ease}
+  .mode-switch.attack .mode-thumb{transform:translateX(100%)}
+  .mode-btn{position:relative;z-index:1;flex:1;min-width:0;min-height:46px;border:none;background:transparent;cursor:pointer;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:15px;font-weight:600;color:var(--on-surface-variant);transition:color .18s ease}
+  .mode-btn.sel{color:var(--on-primary)}
+  .mode-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
   .seg button:disabled{opacity:.55;cursor:wait}
 
   .scanbtn{width:100%;height:58px;margin-top:18px;border:none;border-radius:29px;background:var(--primary);
@@ -326,7 +335,26 @@ const HTML = `<!doctype html>
 <main>
   <!-- ============ SCAN VIEW ============ -->
   <section id="view-scan">
-    <div class="lbl" style="margin-top:2px">Target</div>
+    <div class="lbl" style="margin-top:2px">Mode</div>
+    <div class="mode-switch" id="modeSwitch" role="tablist" aria-label="Scan mode">
+      <span class="mode-thumb"></span>
+      <button type="button" class="mode-btn ripple sel" data-mode="auto" role="tab" aria-selected="true">${svg("auto_mode", "ic sm")}<span>Auto</span></button>
+      <button type="button" class="mode-btn ripple" data-mode="attack" role="tab" aria-selected="false">${svg("swords", "ic sm")}<span>Attack</span></button>
+    </div>
+    <p class="support" id="modeDesc">Auto — recon first, then vulnerability tests, attacking in the late stage like a senior operator.</p>
+
+    <div class="card" id="attackPanel" hidden>
+      <h2><span class="hic">${svg("swords")}</span> Attack</h2>
+      <p class="desc">Import a previous vulnerability report to strike its findings directly — or skip the import and attack the target with advanced methods now. Authorised targets only (confirmed once, like Max).</p>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">
+        <label class="chip-btn ripple" for="attackFile" style="cursor:pointer">${svg("upload", "ic sm")} Import report file</label>
+        <input type="file" id="attackFile" accept=".json,.md,.txt,.log,application/json,text/markdown,text/plain" style="display:none">
+        <button type="button" class="chip-btn ripple" id="attackClearBtn" hidden>Clear import</button>
+      </div>
+      <div class="cfg-status" id="attackStatus">No report imported — advanced methods will run against the target as-is.</div>
+    </div>
+
+    <div class="lbl">Target</div>
     <div class="textfield" id="targetField">
       <span class="lead">${svg("search")}</span>
       <input id="target" type="text" inputmode="url" autocomplete="off" spellcheck="false"
@@ -582,7 +610,7 @@ const HTML = `<!doctype html>
   <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="maxDialogTitle">
     <div class="empty-ic" style="margin:0">${svg("shield", "ic lg")}</div>
     <h2 id="maxDialogTitle">Authorised target check</h2>
-    <p>Max effort runs brute-force checks (subdomain/path discovery and lab logins). Only run it on systems you own or have written permission to test — lab/CTF targets included. This confirmation is asked only once on this device.</p>
+    <p>Max effort and Attack mode run brute-force and offensive checks (discovery, lab logins, active probes). Only run them on systems you own or have written permission to test — lab/CTF targets included. This confirmation is asked only once on this device.</p>
     <div class="row first" style="margin-top:12px">
       <span class="ric">${svg("shield")}</span>
       <div><div class="rtitle">I’m authorised to test this target</div>
@@ -617,7 +645,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, proxyMode:"off", proxyUrl:"", maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, proxyMode:"off", proxyUrl:"", scanMode:"auto", maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -639,6 +667,7 @@ function sanitize(raw, base){
   ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
   if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
+  if (raw.scanMode === "auto" || raw.scanMode === "attack") o.scanMode = raw.scanMode;
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
 }
@@ -744,7 +773,7 @@ function bindSwitch(id, cb){
 }
 
 /* ---------- scan state ---------- */
-var state = { effort: settings.defaultEffort, scanning:false, done:null };
+var state = { effort: settings.defaultEffort, mode: settings.scanMode || "auto", scanning:false, done:null };
 var EFFORT_DESC = {
   Lite:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words. Slide up for more coverage.",
   Medium:"Medium · Deeper recon — the port list grows smoothly with the bar, full 1,000-port scan at 2.0, plus exposure/smart probes.",
@@ -867,7 +896,7 @@ function snack(msg){
 function setScanning(on){
   state.scanning = on;
   $("scanBtn").disabled = on;
-  $("scanBtnTxt").textContent = on ? "Scanning…" : "Scan target";
+  $("scanBtnTxt").textContent = on ? "Scanning…" : (state.mode === "attack" ? "Attack target" : "Scan target");
   $("effortBar").disabled = on;
   $("progressWrap").style.display = on ? "block" : "none";
   if (on) $("stepList").innerHTML = "";
@@ -887,11 +916,11 @@ function startScan(){
   if (state.scanning) return;
   var target = $("target").value.trim();
   if (!target){ snack("Enter a website, domain or IP first."); $("target").focus(); return; }
-  if (state.effort > 2 && !settings.maxConfirmed){
+  if ((state.effort > 2 || state.mode === "attack") && !settings.maxConfirmed){
     openMaxDialog();
     return;
   }
-  var authorised = state.effort > 2;
+  var authorised = state.effort > 2 || state.mode === "attack";
   if (settings.rememberTarget) storeSet("labscan-last-target", target); else storeSet("labscan-last-target", null);
   $("actions").style.display = "none";
   state.done = null;
@@ -901,7 +930,7 @@ function startScan(){
   addStep("starting");
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
-    bruteLogin: state.effort > 2 && settings.labLoginEnabled,
+    bruteLogin: (state.effort > 2 || state.mode === "attack") && settings.labLoginEnabled,
     credsText: settings.labLoginCreds,
     loginUrl: settings.labLoginUrl,
     userField: settings.labLoginUserField,
@@ -910,6 +939,8 @@ function startScan(){
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
     reverse: settings.reverseEngineering, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
+    mode: state.mode,
+    importedFindings: (state.mode === "attack" && attackImport) ? attackImport.findings : undefined,
     resultView: settings.resultView
   };
   fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
@@ -1045,6 +1076,7 @@ function applySettingsUI(){
   paintSwitch($("toolUdp"), settings.udpScan);
   paintSwitch($("toolReverse"), settings.reverseEngineering);
   paintSeg("proxyModeSeg", settings.proxyMode);
+  setMode(settings.scanMode || "auto", false);
   setVal("setProxyUrl", settings.proxyUrl);
   setVal("setLoginUrl", settings.labLoginUrl);
   setVal("setLoginUserField", settings.labLoginUserField);
@@ -1105,6 +1137,94 @@ bindTool("toolLogin", "labLoginEnabled", "setLoginSwitch");
 bindTool("toolActive", "activeProbes");
 bindTool("toolUdp", "udpScan");
 bindTool("toolReverse", "reverseEngineering");
+/* ---------- mode (Auto / Attack) + report import ---------- */
+var attackImport = null;
+function setMode(m, save){
+  state.mode = m === "attack" ? "attack" : "auto";
+  var sw = $("modeSwitch");
+  if (sw) sw.classList.toggle("attack", state.mode === "attack");
+  document.querySelectorAll(".mode-btn").forEach(function(b){
+    var on = b.getAttribute("data-mode") === state.mode;
+    b.classList.toggle("sel", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  var panel = $("attackPanel"); if (panel) panel.hidden = state.mode !== "attack";
+  var desc = $("modeDesc");
+  if (desc) desc.textContent = state.mode === "attack"
+    ? "Attack — straight to advanced methods. Import a report to target its findings first, or attack as-is."
+    : "Auto — recon first, then vulnerability tests, attacking in the late stage like a senior operator.";
+  if (!state.scanning) $("scanBtnTxt").textContent = state.mode === "attack" ? "Attack target" : "Scan target";
+  if (save) { settings.scanMode = state.mode; saveSettings(); }
+}
+document.querySelectorAll(".mode-btn").forEach(function(b){
+  b.addEventListener("click", function(){ setMode(b.getAttribute("data-mode"), true); });
+});
+function normSevClient(s){ var u = String(s || "INFO").toUpperCase(); return u === "WARNING" ? "WARN" : u; }
+function parseAttackReport(text){
+  var findings = []; var target = "";
+  var trimmed = String(text || "").trim();
+  if (trimmed.charAt(0) === "{" || trimmed.charAt(0) === "[") {
+    try {
+      var j = JSON.parse(trimmed);
+      if (Array.isArray(j)) j = { findings: j };
+      else if (j && !j.findings && j.report && j.report.findings) j = j.report;
+      if (j) {
+        target = String(j.target || (j.meta && j.meta.target) || "");
+        (j.findings || []).forEach(function(f){
+          findings.push({ severity: normSevClient(f.severity || f.sev || f.level || "INFO"), section: String(f.section || f.category || ""), title: String(f.title || f.name || f.message || ""), detail: String(f.detail || f.description || "") });
+        });
+      }
+    } catch(e) { /* fall through to text parsing */ }
+  }
+  if (!findings.length) {
+    var section = "";
+    String(text || "").split("\\n").forEach(function(raw){
+      var line = raw.trim(); if (!line) return;
+      var h = line.match(/^#{1,3}\\s+(.*)$/); if (h) { section = h[1].trim(); return; }
+      var tm = line.match(/^- \\*\\*target\\*\\*:\\s*(.+)$/i); if (tm) { target = tm[1].trim(); return; }
+      if (line.charAt(0) === "|") {
+        var parts = line.split("|").map(function(x){ return x.trim(); }).filter(function(x){ return x.length; });
+        if (parts.length >= 2 && /^(CRITICAL|FAIL|WARN|WARNING|HIGH|MEDIUM|INFO|PASS)$/i.test(parts[0])) {
+          findings.push({ severity: normSevClient(parts[0]), section: parts[1] || section, title: parts[2] || parts[1] || "", detail: parts[3] || "" });
+          return;
+        }
+      }
+      var m = line.match(/\\*\\*\\[(CRITICAL|FAIL|WARN|WARNING|HIGH|MEDIUM|INFO|PASS)\\]\\*\\*\\s*(.{2,220})/i)
+        || line.match(/^\\[(CRITICAL|FAIL|WARN|WARNING|HIGH|MEDIUM|INFO|PASS)\\]\\s*(.{2,220})$/i)
+        || line.match(/\\b(CRITICAL|FAIL|WARN|WARNING|HIGH|MEDIUM|INFO)\\b\\s*[-—:)]\\s*(.{2,220})$/i);
+      if (m) {
+        var rest = m[2].trim();
+        var dash = rest.indexOf(" — ");
+        findings.push({ severity: normSevClient(m[1]), section: section, title: (dash >= 0 ? rest.slice(0, dash) : rest).trim(), detail: (dash >= 0 ? rest.slice(dash + 3) : line.slice(0, 240)).trim() });
+      }
+    });
+  }
+  if (!target) { var um = String(text || "").match(/https?:\\/\\/[^\\s"')\\]]+/); if (um) target = um[0]; }
+  return { target: target, findings: findings.filter(function(f){ return f.title; }).slice(0, 200) };
+}
+$("attackFile").addEventListener("change", function(){
+  var file = this.files && this.files[0];
+  if (!file) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    var parsed = parseAttackReport(String(reader.result || ""));
+    attackImport = { name: file.name, target: parsed.target, findings: parsed.findings };
+    if (parsed.target && !$("target").value) { $("target").value = parsed.target; $("clearBtn").style.display = ""; }
+    var fails = parsed.findings.filter(function(f){ return f.severity === "FAIL" || f.severity === "CRITICAL"; }).length;
+    $("attackStatus").textContent = "Imported " + file.name + " — " + parsed.findings.length + " findings (" + fails + " fail). They will be targeted first.";
+    $("attackClearBtn").hidden = false;
+    snack("Report imported: " + parsed.findings.length + " findings.");
+  };
+  reader.onerror = function(){ snack("Could not read that file."); };
+  reader.readAsText(file);
+  this.value = "";
+});
+$("attackClearBtn").addEventListener("click", function(){
+  attackImport = null;
+  $("attackStatus").textContent = "No report imported — advanced methods will run against the target as-is.";
+  this.hidden = true;
+});
+
 var GUIDES = {
   whois: { title: "WHOIS + IP info", body: '<ul class="ai-actions"><li>Looks up domain ownership/registrar records and the target IP network and approximate location.</li><li>Runs in every scan unless toggled off. Public data only.</li></ul>' },
   tls: { title: "TLS certificate audit", body: '<ul class="ai-actions"><li>Checks protocol version, cipher, expiry, hostname match and certificate chain on HTTPS targets.</li><li>Answers: is the connection modern and trustworthy?</li></ul>' },
@@ -1290,7 +1410,7 @@ export function startUi(port = 8790): void {
       return;
     }
     if (req.method === "POST" && url === "/scan") {
-      readBody(req, 200_000)
+      readBody(req, 2_000_000)
         .then(async (body) => {
           let opts: Record<string, unknown> = {};
           try {
@@ -1306,6 +1426,23 @@ export function startUi(port = 8790): void {
           const timeoutMs = Number.isNaN(toRaw) ? cfg.timeoutMs : Math.min(5000, Math.max(200, toRaw));
           const str = (v: unknown, max: number, def: string): string =>
             typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
+          const sanitizeImported = (v: unknown): ImportedFinding[] | undefined => {
+            if (!Array.isArray(v)) return undefined;
+            const out: ImportedFinding[] = [];
+            for (const f of v.slice(0, 200)) {
+              if (!f || typeof f !== "object") continue;
+              const o = f as Record<string, unknown>;
+              const title = typeof o.title === "string" ? o.title.trim().slice(0, 200) : "";
+              if (!title) continue;
+              out.push({
+                severity: (typeof o.severity === "string" ? o.severity : "INFO").toUpperCase().slice(0, 20),
+                section: typeof o.section === "string" ? o.section.slice(0, 80) : "",
+                title,
+                detail: typeof o.detail === "string" ? o.detail.slice(0, 400) : "",
+              });
+            }
+            return out.length ? out : undefined;
+          };
           res.writeHead(200, {
             "content-type": "text/event-stream",
             "cache-control": "no-cache",
@@ -1339,6 +1476,8 @@ export function startUi(port = 8790): void {
                 reverse: opts.reverse === undefined ? cfg.reverseEngineering : !!opts.reverse,
                 proxyMode: pxMode,
                 proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
+                mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",
+                importedFindings: sanitizeImported(opts.importedFindings),
               },
               r,
               (msg) => send({ type: "step", msg }),
