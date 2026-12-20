@@ -316,7 +316,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       r.warn("Brute force", "Skipped — authorisation required",
         "re-run with --authorised (lab/CTF or written permission only)");
     } else {
-      if (!target.isIp) {
+      if (opts.subdomains === false) {
+        r.info("Brute force", "Subdomain brute skipped", "disabled in settings/config");
+      } else if (!target.isIp) {
         step(`subdomain brute force (${SUBDOMAINS.length} words)`);
         const subs = await brute.bruteSubdomains(target.host, SUBDOMAINS, 40);
         facts.subsFound = subs.found.map((s) => s.host);
@@ -331,7 +333,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         r.info("Brute force", "Subdomain brute skipped", "target is an IP literal");
       }
 
-      if (baseUrl) {
+      if (opts.paths === false) {
+        r.info("Brute force", "Path brute skipped", "disabled in settings/config");
+      } else if (baseUrl) {
         step(`path brute force (${PATHS_BIG.length} paths)`);
         const paths = await brute.brutePaths(baseUrl, PATHS_BIG, 15);
         facts.pathInteresting = paths.hits.length;
