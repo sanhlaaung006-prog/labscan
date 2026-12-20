@@ -14,6 +14,8 @@ export interface ScanOptions {
   userField: string;
   passField: string;
   timeoutMs: number;
+  subdomains?: boolean; // Max only; default true
+  paths?: boolean; // Max only; default true
 }
 
 export interface Target {

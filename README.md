@@ -101,3 +101,41 @@ step, then copy the report or download it as `.md` / `.json`.
 Effort names: `1`/`lite` = Lite · `2`/`medium` = Medium · `3`/`max` = Max
 (e.g. `--effort max`). Every report starts with an "In plain words" summary
 so Lite output is readable without security jargon.
+
+## Android 15 / Material You UI + Settings
+
+The web UI now follows Android 15's Material You (Material Design 3) design,
+built from Google's open-source Material Design 3 tokens/components
+(`google/material-web`, `material-color-utilities`, Apache-2.0) with
+Material Symbols icons (Apache-2.0, embedded as inline SVG — fully offline):
+
+- **Dynamic colour** — pick a seed colour in Settings (or a custom one) and
+  the whole UI palette is generated from it, light or dark, like Android 15.
+- **Pill search field**, **segmented buttons** (Lite/Medium/Max, theme,
+  result view), **M3 switches**, a **slider**, assist **chips**, a collapsing
+  large top app bar, ripple effects, and a **bottom navigation bar**
+  (Scan / Settings).
+- Progress streams as a checklist with a linear indicator; the authorised
+  confirm and lab-login test are switches, with advanced login fields
+  (login URL, form field names, credentials) under an expander.
+
+### Settings / config file
+
+Settings save to **`labscan.config.json`** in the working directory
+(override with `$LABSCAN_CONFIG`) and the CLI reads the same file:
+
+| Key | Meaning |
+|---|---|
+| `theme` | `system` / `light` / `dark` |
+| `seed` | dynamic-colour seed `#RRGGBB` |
+| `defaultEffort` | 1 Lite · 2 Medium · 3 Max |
+| `timeoutMs` | per-connection probe timeout (200–5000) |
+| `subdomains` | Max: subdomain brute force on/off |
+| `paths` | Max: path discovery on/off |
+| `bruteLoginDefault` | Max: pre-tick lab-login test |
+| `rememberTarget` | UI restores the last target |
+| `resultView` | `both` / `summary` / `raw` |
+
+Edit the file by hand, use the Settings page, or Export/Import JSON.
+CLI equivalents: `--no-subdomains`, `--no-paths` (explicit flags win over
+the config file).

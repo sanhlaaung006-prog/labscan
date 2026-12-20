@@ -6,6 +6,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import { Report } from "./report";
 import { runScan, parseTarget, effortName, type ScanOptions } from "./scan";
 import { startUi } from "./ui";
+import { loadConfig } from "./config";
 
 interface Args {
   target?: string;
@@ -19,6 +20,8 @@ interface Args {
   json?: string;
   md?: string;
   timeoutMs: number;
+  subdomains: boolean;
+  paths: boolean;
   ui: boolean;
   uiPort: number;
 }
@@ -33,7 +36,7 @@ function usage(): string {
     "",
     "OPTIONS",
     "  --effort 1|2|3        1 Lite (fast recon, plain-words summary) · 2 Medium ·",
-    "                        3 Max (+ subdomain/path/login brute force)   [default 2]",
+    "                        3 Max (+ subdomain/path/login brute force)   [default: config, else 2]",
     "  --authorised          confirm you own the target or have written permission",
     "                        (required for brute-force phases at effort 3)",
     "  --brute-login         also try default/lab credentials on the login form",
@@ -44,7 +47,11 @@ function usage(): string {
     "  --pass-field <name>   login form password field [password]",
     "  --json <file>         also write JSON report",
     "  --md <file>           also write Markdown report",
-    "  --timeout <ms>        per-connection timeout [900]",
+    "  --timeout <ms>        per-connection timeout [config, else 900]",
+    "  --no-subdomains       Max: skip subdomain brute force (or config)",
+    "  --no-paths            Max: skip path discovery (or config)",
+    "  CONFIG                labscan.config.json in the working directory (or",
+    "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
     "  -h, --help            this help",
     "",
     "EXAMPLES",
@@ -56,9 +63,11 @@ function usage(): string {
 }
 
 function parseArgs(argv: string[]): Args {
+  const cfg = loadConfig(); // file defaults; explicit flags below override
   const a: Args = {
-    effort: 2, authorised: false, bruteLogin: false,
-    userField: "username", passField: "password", timeoutMs: 900,
+    effort: cfg.defaultEffort, authorised: false, bruteLogin: cfg.bruteLoginDefault,
+    userField: "username", passField: "password", timeoutMs: cfg.timeoutMs,
+    subdomains: cfg.subdomains, paths: cfg.paths,
     ui: false, uiPort: 8790,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -75,7 +84,11 @@ function parseArgs(argv: string[]): Args {
       case "--pass-field": a.passField = next(); break;
       case "--json": a.json = next(); break;
       case "--md": a.md = next(); break;
-      case "--timeout": a.timeoutMs = parseInt(next(), 10) || 900; break;
+      case "--timeout": a.timeoutMs = parseInt(next(), 10) || a.timeoutMs; break;
+      case "--no-subdomains": a.subdomains = false; break;
+      case "--subdomains": a.subdomains = true; break;
+      case "--no-paths": a.paths = false; break;
+      case "--paths": a.paths = true; break;
       case "--ui": a.ui = true; break;
       default:
         if (arg.startsWith("--ui=")) {
@@ -131,6 +144,8 @@ async function main(): Promise<void> {
     userField: args.userField,
     passField: args.passField,
     timeoutMs: args.timeoutMs,
+    subdomains: args.subdomains,
+    paths: args.paths,
   };
 
   const t0 = Date.now();

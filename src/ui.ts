@@ -1,322 +1,1005 @@
+// LabScope web UI — Android 15 / Material You (Material Design 3) design.
+//
+// Design system based on Google's open-source Material Design 3
+// specification and tokens (google/material-web, material-color-utilities,
+// Apache-2.0): dynamic colour from a seed colour, tonal surface containers,
+// pill text fields, segmented buttons, switches, sliders, assist chips,
+// a large collapsing top app bar and a bottom navigation bar.
+// Icons: Material Symbols outlined paths (see icons.ts, Apache-2.0),
+// embedded as inline SVG so the UI works fully offline on a phone.
+// Settings are persisted server-side to labscan.config.json (config.ts)
+// and mirrored in localStorage for instant theme application.
 import http from "node:http";
 import { Report } from "./report";
 import { runScan, effortName } from "./scan";
+import { loadConfig, saveConfig, sanitizeConfig, configPath } from "./config";
+import { ICON_PATHS } from "./icons";
+
+function svg(name: string, cls = "ic"): string {
+  return `<svg class="${cls}" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="${ICON_PATHS[name] ?? ""}"/></svg>`;
+}
 
 const HTML = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" id="metaTheme" content="#FEF7FF">
 <title>LabScope — authorised lab scanner</title>
 <style>
-  * { box-sizing: border-box; }
-  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:#0b1220; color:#e6edf7; }
-  .wrap { max-width: 920px; margin: 0 auto; padding: 20px 16px 48px; }
-  header h1 { font-size: 22px; margin: 0; letter-spacing: .2px; }
-  header h1 .dot { color:#4da3ff; }
-  header p { margin: 4px 0 18px; color:#93a5c0; font-size: 13px; }
-  .card { background:#111a2e; border:1px solid #22304d; border-radius:16px; padding:18px; }
-  .scanrow { display:flex; gap:10px; flex-wrap:wrap; align-items:stretch; }
-  #target { flex:1 1 280px; font-size:16px; padding:12px 14px; border-radius:12px; border:1px solid #2b3d5f; background:#0d1626; color:#e6edf7; outline:none; }
-  #target:focus { border-color:#4da3ff; }
-  .efforts { display:flex; border:1px solid #2b3d5f; border-radius:12px; overflow:hidden; }
-  .effort-btn { background:#0d1626; color:#9fb3d1; border:none; padding:8px 14px; cursor:pointer; display:flex; flex-direction:column; align-items:center; min-width:76px; }
-  .effort-btn + .effort-btn { border-left:1px solid #2b3d5f; }
-  .effort-btn .en { font-size:14px; font-weight:700; }
-  .effort-btn .es { font-size:10px; opacity:.75; margin-top:1px; }
-  .effort-btn.sel { background:#1d3a66; color:#ffffff; }
-  .effort-btn.sel .es { color:#9fc6ff; }
-  #scanBtn { background:#2f7df6; color:#fff; border:none; border-radius:12px; padding:12px 26px; font-size:16px; font-weight:700; cursor:pointer; }
-  #scanBtn:disabled { opacity:.5; cursor:wait; }
-  .opts { display:flex; gap:18px; flex-wrap:wrap; margin-top:12px; font-size:13px; color:#b9c9df; align-items:center; }
-  .opts label { display:flex; gap:7px; align-items:center; cursor:pointer; }
-  .opts.attention { outline:2px solid #ffb224; border-radius:8px; }
-  details { margin-top:10px; font-size:13px; color:#93a5c0; }
-  details textarea { width:100%; margin-top:8px; background:#0d1626; color:#e6edf7; border:1px solid #2b3d5f; border-radius:10px; padding:10px; font-family:ui-monospace, monospace; font-size:12px; }
-  #step { margin:14px 2px 0; font-size:13px; color:#9fc6ff; min-height:18px; font-family:ui-monospace, monospace; }
-  .bar { height:5px; border-radius:3px; background:#1b2a45; overflow:hidden; margin-top:8px; display:none; }
-  .bar::after { content:""; display:block; width:35%; height:100%; background:#4da3ff; border-radius:3px; animation:slide 1.1s infinite ease-in-out; }
-  @keyframes slide { 0%{transform:translateX(-60%)} 100%{transform:translateX(320%)} }
-  #actions { display:none; gap:8px; margin-top:16px; flex-wrap:wrap; }
-  #actions button { background:#16263f; color:#cfe2ff; border:1px solid #2b3d5f; border-radius:10px; padding:8px 14px; cursor:pointer; font-size:13px; }
-  #results { margin-top:18px; display:flex; flex-direction:column; gap:12px; }
-  .summary { background:#0f2138; border:1px solid #2f6db3; border-radius:14px; padding:14px 16px; }
-  .summary h3 { margin:0 0 8px; font-size:14px; color:#9fc6ff; }
-  .summary li { margin:4px 0; font-size:14px; line-height:1.45; }
-  .section { background:#111a2e; border:1px solid #22304d; border-radius:14px; padding:12px 16px; }
-  .section h3 { margin:2px 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.8px; color:#8fb3e8; }
-  .finding { display:flex; gap:9px; padding:5px 0; border-top:1px solid #1b2a45; font-size:13.5px; line-height:1.45; }
-  .finding:first-of-type { border-top:none; }
-  .pill { flex:0 0 auto; font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:99px; height:fit-content; margin-top:1px; }
-  .sev-PASS { background:#123524; color:#7ce2a8; }
-  .sev-WARN { background:#3a2d10; color:#ffd166; }
-  .sev-FAIL { background:#3d1717; color:#ff8a80; }
-  .sev-INFO { background:#1b2a45; color:#9fb3d1; }
-  .f-title { font-weight:600; }
-  .f-detail { color:#93a5c0; }
-  .empty { color:#93a5c0; font-size:14px; padding:8px 2px; }
-  footer { margin-top:22px; font-size:12px; color:#5f748f; text-align:center; }
+  /* Material Design 3 baseline tokens (light). Dynamic colour (JS) and
+     [data-theme="dark"] findings colours override these at runtime. */
+  :root{
+    --primary:#6750A4; --on-primary:#FFFFFF; --primary-container:#EADDFF; --on-primary-container:#21005D;
+    --secondary:#625B71; --on-secondary:#FFFFFF; --secondary-container:#E8DEF8; --on-secondary-container:#1D192B;
+    --tertiary:#7D5260; --on-tertiary:#FFFFFF; --tertiary-container:#FFD8E4; --on-tertiary-container:#31111D;
+    --surface:#FEF7FF; --surface-container-lowest:#FFFFFF; --surface-container-low:#F7F2FA;
+    --surface-container:#F3EDF7; --surface-container-high:#ECE6F0; --surface-container-highest:#E6E0E9;
+    --on-surface:#1D1B20; --on-surface-variant:#49454F;
+    --outline:#79747E; --outline-variant:#CAC4D0;
+    --error:#B3261E; --on-error:#FFFFFF; --error-container:#F9DEDC; --on-error-container:#410E0B;
+    --inverse-surface:#322F35; --inverse-on-surface:#F5EFF7;
+    --pass:#146C2E; --pass-container:#D8F3E2; --on-pass:#0C3B1D;
+    --warn:#7A5B00; --warn-container:#FFEFC2; --on-warn:#3A2E00;
+    --shadow:0 1px 2px rgba(29,27,32,.16),0 4px 12px rgba(29,27,32,.10);
+  }
+  [data-theme="dark"]{
+    --inverse-surface:#E6E0E9; --inverse-on-surface:#322F35;
+    --pass:#7CE2A8; --pass-container:#14402A; --on-pass:#D2F7E1;
+    --warn:#FFD166; --warn-container:#4A3A0E; --on-warn:#FFEFC0;
+    --shadow:0 1px 2px rgba(0,0,0,.45),0 4px 12px rgba(0,0,0,.35);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:var(--surface);color:var(--on-surface);transition:background .25s,color .25s}
+  button{font-family:inherit;touch-action:manipulation}
+  :focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .ic{width:24px;height:24px;fill:currentColor;flex:0 0 auto}
+  .ic.sm{width:18px;height:18px}
+  .ic.lg{width:34px;height:34px}
+
+  /* Large top app bar that compacts on scroll */
+  .appbar{position:sticky;top:0;z-index:30;padding:calc(10px + env(safe-area-inset-top)) 16px 2px;
+    background:color-mix(in srgb,var(--surface) 88%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .appbar-row{max-width:880px;margin:0 auto;display:flex;align-items:center;gap:12px}
+  .logo{width:44px;height:44px;border-radius:14px;background:var(--primary-container);color:var(--on-primary-container);
+    display:grid;place-items:center}
+  .app-name{font-size:21px;font-weight:550;letter-spacing:.1px}
+  .verchip{margin-left:auto;font-size:11.5px;font-weight:600;background:var(--secondary-container);
+    color:var(--on-secondary-container);border-radius:99px;padding:5px 11px;white-space:nowrap}
+  .page-title-wrap{max-width:880px;margin:0 auto;overflow:hidden}
+  #pageTitle{font-size:34px;line-height:1.15;font-weight:450;margin:16px 2px 2px;transition:font-size .22s ease,margin .22s ease}
+  .page-sub{font-size:14px;color:var(--on-surface-variant);margin:2px 2px 8px;line-height:1.45;transition:opacity .18s}
+  .appbar.compact #pageTitle{font-size:21px;margin-top:8px;font-weight:550}
+  .appbar.compact .page-sub{opacity:0;height:0;margin:0;overflow:hidden}
+
+  main{max-width:880px;margin:0 auto;padding:6px 16px 128px}
+  .lbl{font-size:14px;font-weight:600;margin:20px 2px 8px}
+  .support{font-size:13px;color:var(--on-surface-variant);margin:8px 2px 0;line-height:1.45}
+
+  /* Pill text field (Android 15 search-field style) */
+  .textfield{display:flex;align-items:center;gap:10px;height:60px;padding:0 6px 0 16px;border-radius:28px;
+    background:var(--surface-container-high);border:1.5px solid transparent;transition:background .2s,border-color .2s}
+  .textfield:focus-within{background:var(--surface-container-highest);border-color:var(--primary)}
+  .textfield .lead{color:var(--on-surface-variant)}
+  .textfield input{flex:1;min-width:0;height:100%;border:none;outline:none;background:none;color:var(--on-surface);font-size:16px}
+  .textfield input::placeholder{color:var(--on-surface-variant)}
+  .iconbtn{width:42px;height:42px;border:none;border-radius:50%;background:transparent;color:var(--on-surface-variant);
+    display:grid;place-items:center;cursor:pointer;flex:0 0 auto}
+  .iconbtn:hover{background:var(--surface-container-highest)}
+  .small-field{height:54px;border-radius:16px;padding:0 6px 0 14px;margin-top:8px}
+  .field-lbl{font-size:12.5px;font-weight:600;color:var(--on-surface-variant);margin:14px 2px 0}
+
+  /* Segmented buttons */
+  .seg{display:flex;gap:4px;padding:4px;border-radius:20px;background:var(--surface-container);border:1px solid var(--outline-variant)}
+  .seg button{flex:1;min-width:0;min-height:52px;border:none;border-radius:16px;background:transparent;cursor:pointer;
+    color:var(--on-surface-variant);font-size:15px;font-weight:550;display:flex;align-items:center;justify-content:center;
+    gap:7px;padding:6px 8px;position:relative;overflow:hidden;line-height:1.2}
+  .seg button .check-ic{display:none}
+  .seg button.sel{background:var(--secondary-container);color:var(--on-secondary-container)}
+  .seg button.sel .check-ic{display:inline-flex}
+  .seg button.sel .btn-ic{display:none}
+  .seg.small button{min-height:44px;font-size:13.5px}
+  .seg button:disabled{opacity:.55;cursor:wait}
+
+  .scanbtn{width:100%;height:58px;margin-top:18px;border:none;border-radius:29px;background:var(--primary);
+    color:var(--on-primary);font-size:16.5px;font-weight:580;display:flex;align-items:center;justify-content:center;
+    gap:10px;cursor:pointer;box-shadow:var(--shadow);position:relative;overflow:hidden;transition:transform .12s}
+  .scanbtn:active{transform:scale(.985)}
+  .scanbtn:disabled{opacity:.6;cursor:wait;box-shadow:none}
+
+  /* Cards + list rows */
+  .card{background:var(--surface-container-low);border:1px solid color-mix(in srgb,var(--outline-variant) 55%,transparent);
+    border-radius:24px;padding:18px;margin-top:16px}
+  .card h2{font-size:17px;font-weight:580;margin:0 0 4px;display:flex;align-items:center;gap:10px}
+  .card h2 .hic{width:36px;height:36px;border-radius:12px;background:var(--primary-container);color:var(--on-primary-container);
+    display:grid;place-items:center}
+  .card h3{font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.9px;color:var(--primary);margin:0 0 6px}
+  .card .desc{font-size:13.5px;color:var(--on-surface-variant);line-height:1.5;margin:0 0 4px}
+  .row{display:flex;align-items:center;gap:14px;padding:13px 2px;border-top:1px solid var(--outline-variant)}
+  .row.first{border-top:none}
+  .row .ric{width:42px;height:42px;border-radius:14px;background:var(--surface-container-high);color:var(--primary);
+    display:grid;place-items:center;flex:0 0 auto}
+  .row .rtitle{font-size:15px;font-weight:550}
+  .row .rsub{font-size:12.5px;color:var(--on-surface-variant);margin-top:2px;line-height:1.45}
+  .row .rsp{margin-left:auto}
+  .row.attention{background:var(--warn-container);border-radius:16px;padding-left:10px;padding-right:10px}
+
+  /* M3 switch */
+  .switch{width:52px;height:32px;border-radius:16px;border:2px solid var(--outline);background:transparent;
+    position:relative;cursor:pointer;flex:0 0 auto;transition:background .18s,border-color .18s;padding:0}
+  .switch .knob{position:absolute;top:50%;left:5px;transform:translateY(-50%);width:16px;height:16px;border-radius:50%;
+    background:var(--outline);display:grid;place-items:center;transition:left .18s,width .18s,height .18s,background .18s}
+  .switch .knob svg{position:absolute;width:14px;height:14px;fill:var(--surface-container-lowest);opacity:0;transition:opacity .15s}
+  .switch .knob svg.off-ic{opacity:1;width:10px;height:10px;fill:var(--surface-container-high)}
+  .switch.on{background:var(--primary);border-color:var(--primary)}
+  .switch.on .knob{left:calc(100% - 27px);width:24px;height:24px;background:var(--on-primary)}
+  .switch.on .knob svg.on-ic{opacity:1;fill:var(--primary)}
+  .switch.on .knob svg.off-ic{opacity:0}
+
+  .expandbtn{width:100%;display:flex;align-items:center;gap:12px;background:none;border:none;cursor:pointer;
+    color:var(--on-surface);font-size:14.5px;font-weight:550;padding:14px 2px 2px;text-align:left}
+  .expandbtn .ic{color:var(--on-surface-variant);transition:transform .2s;margin-left:auto}
+  .expandbtn.open .ic{transform:rotate(180deg)}
+  .adv-body{padding-top:4px}
+  textarea.creds{width:100%;margin-top:8px;min-height:92px;resize:vertical;border:none;outline:none;border-radius:16px;
+    background:var(--surface-container-high);color:var(--on-surface);padding:12px 14px;font-size:14px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  textarea.creds:focus{background:var(--surface-container-highest)}
+  .field-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:520px){.field-grid{grid-template-columns:1fr}}
+
+  /* Progress */
+  .progress-wrap{display:none;margin-top:20px}
+  .linear{height:8px;border-radius:4px;background:var(--surface-container-highest);overflow:hidden;position:relative}
+  .linear::before{content:"";position:absolute;right:0;top:0;width:8px;height:100%;border-radius:4px;background:var(--primary);opacity:.45}
+  .linear::after{content:"";position:absolute;top:0;left:-35%;width:35%;height:100%;border-radius:4px;background:var(--primary);
+    animation:slide 1.15s infinite ease-in-out}
+  @keyframes slide{0%{transform:translateX(0)}100%{transform:translateX(390%)}}
+  .steps{list-style:none;margin:12px 2px 0;padding:0;display:flex;flex-direction:column;gap:7px}
+  .steps li{display:flex;gap:9px;align-items:center;font-size:13.5px;color:var(--on-surface-variant);line-height:1.4}
+  .steps li .sic{color:var(--primary);display:inline-flex}
+  .steps li.latest{color:var(--on-surface);font-weight:550}
+
+  /* Chips + result actions */
+  #actions{display:none;gap:9px;flex-wrap:wrap;margin-top:16px}
+  .chip-btn{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 16px;border-radius:11px;cursor:pointer;
+    border:1px solid var(--outline-variant);background:var(--surface-container-low);color:var(--on-surface);
+    font-size:13.5px;font-weight:580;position:relative;overflow:hidden}
+  .chip-btn:hover{background:var(--surface-container)}
+  .chip-btn .ic{color:var(--primary)}
+  .btn-error{color:var(--error);border-color:color-mix(in srgb,var(--error) 45%,transparent)}
+  .btn-error .ic{color:var(--error)}
+
+  /* Results */
+  .counts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
+  .count-chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:6px 13px;font-size:12.5px;font-weight:700}
+  .summary-card{background:var(--primary-container);color:var(--on-primary-container);border-radius:24px;padding:18px;margin-top:14px}
+  .summary-card h2{font-size:16px;font-weight:600;margin:0 0 8px;display:flex;gap:9px;align-items:center}
+  .summary-card ul{margin:0;padding-left:19px}
+  .summary-card li{margin:5px 0;font-size:14.5px;line-height:1.5}
+  .finding{display:flex;gap:12px;padding:10px 0;border-top:1px solid var(--outline-variant)}
+  .finding:first-of-type{border-top:none}
+  .sevicon{width:35px;height:35px;border-radius:50%;display:grid;place-items:center;flex:0 0 auto}
+  .sevicon .ic{width:20px;height:20px}
+  .sev-PASS{background:var(--pass-container);color:var(--pass)}
+  .sev-WARN{background:var(--warn-container);color:var(--warn)}
+  .sev-FAIL{background:var(--error-container);color:var(--error)}
+  .sev-INFO{background:var(--surface-container-highest);color:var(--on-surface-variant)}
+  .f-title{font-weight:580;font-size:14.5px;line-height:1.4}
+  .f-detail{color:var(--on-surface-variant);font-size:13.5px;line-height:1.45}
+  .raw{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.55;white-space:pre-wrap;
+    word-break:break-word;background:var(--surface-container);color:var(--on-surface);padding:15px;border-radius:16px;
+    max-height:640px;overflow:auto;margin:8px 0 2px}
+  .empty-state{text-align:center;padding:30px 20px}
+  .empty-ic{width:76px;height:76px;border-radius:38px;background:var(--primary-container);color:var(--on-primary-container);
+    display:grid;place-items:center;margin:0 auto 14px}
+  .empty-state h2{justify-content:center}
+  .empty-state p{color:var(--on-surface-variant);font-size:14px;line-height:1.55;max-width:440px;margin:6px auto 0}
+
+  /* Settings: swatches, slider, preview */
+  .swatches{display:flex;flex-wrap:wrap;gap:13px;margin-top:14px;align-items:center}
+  .swatch{width:49px;height:49px;border-radius:50%;border:none;background:var(--sw);color:#fff;cursor:pointer;
+    display:grid;place-items:center;position:relative;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+  .swatch .ic{opacity:0;transition:opacity .15s}
+  .swatch.sel{box-shadow:0 0 0 3px var(--surface),0 0 0 5.5px var(--primary)}
+  .swatch.sel .ic{opacity:1}
+  .swatch.custom{background:conic-gradient(#f66,#fc3,#6f6,#3cf,#66f,#f6f,#f66);overflow:hidden}
+  .swatch.custom input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .preview{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+  .pv{border-radius:16px;height:66px;padding:10px;font-size:11.5px;font-weight:650;display:flex;align-items:flex-end;
+    border:1px solid var(--outline-variant)}
+  .pv-p{background:var(--primary);color:var(--on-primary);border:none}
+  .pv-s{background:var(--secondary-container);color:var(--on-secondary-container);border:none}
+  .pv-t{background:var(--tertiary-container);color:var(--on-tertiary-container);border:none}
+  .pv-surf{background:var(--surface-container-high);color:var(--on-surface)}
+  @media (max-width:480px){.preview{grid-template-columns:repeat(2,1fr)}}
+  .valchip{font-size:12.5px;font-weight:700;background:var(--secondary-container);color:var(--on-secondary-container);
+    border-radius:99px;padding:6px 12px;white-space:nowrap}
+  input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;cursor:pointer;margin:2px 0 0}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--primary-container)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;
+    background:var(--primary);margin-top:-8px;box-shadow:var(--shadow)}
+  input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:var(--primary-container)}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border:none;border-radius:50%;background:var(--primary)}
+  .range-ends{display:flex;justify-content:space-between;font-size:11.5px;color:var(--on-surface-variant);margin-top:-6px}
+  code.path{font-family:ui-monospace,monospace;font-size:12.5px;background:var(--surface-container-high);
+    border-radius:8px;padding:2px 7px;word-break:break-all}
+  .cfg-status{font-size:12.5px;color:var(--on-surface-variant);margin-top:10px;min-height:17px}
+
+  /* Bottom navigation bar */
+  .bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 14px calc(10px + env(safe-area-inset-bottom));
+    background:color-mix(in srgb,var(--surface-container) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  .navinner{max-width:880px;margin:0 auto;display:flex;gap:6px}
+  .navinner button{flex:1;max-width:320px;margin:0 auto;background:none;border:none;cursor:pointer;padding:2px 0 0;
+    display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--on-surface-variant);
+    font-size:12.5px;font-weight:600;position:relative;overflow:hidden;border-radius:18px}
+  .navicon{width:66px;height:33px;border-radius:16.5px;display:grid;place-items:center;transition:background .2s,color .2s}
+  .navinner button.sel{color:var(--on-surface)}
+  .navinner button.sel .navicon{background:var(--secondary-container);color:var(--on-secondary-container)}
+
+  #snackbar{position:fixed;left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:580px;margin:0 auto;
+    background:var(--inverse-surface);color:var(--inverse-on-surface);border-radius:14px;padding:14px 17px;font-size:14px;
+    line-height:1.45;box-shadow:var(--shadow);opacity:0;transform:translateY(10px);pointer-events:none;transition:.22s;z-index:50}
+  #snackbar.show{opacity:1;transform:none}
+
+  .ripple .rr{position:absolute;border-radius:50%;background:currentColor;opacity:.16;transform:scale(0);
+    pointer-events:none;animation:rip .55s ease-out forwards}
+  @keyframes rip{to{transform:scale(1);opacity:0}}
+  footer{max-width:880px;margin:20px auto 0;font-size:12px;color:var(--on-surface-variant);text-align:center;line-height:1.5}
+  @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
-  <header>
-    <h1><span class="dot">●</span> LabScope</h1>
-    <p>Authorised lab / CTF security auditor — DNS, ports, HTTP headers, TLS, and (Max only) brute-force checks.</p>
-  </header>
-
-  <div class="card">
-    <div class="scanrow">
-      <input id="target" type="text" inputmode="url" autocomplete="off" spellcheck="false"
-             placeholder="Paste website URL, domain or IP — e.g. https://lab.local or 192.168.1.5">
-      <div class="efforts" id="efforts">
-        <button type="button" class="effort-btn" data-effort="1"><span class="en">Lite</span><span class="es">1 · fast recon</span></button>
-        <button type="button" class="effort-btn sel" data-effort="2"><span class="en">Medium</span><span class="es">2 · standard</span></button>
-        <button type="button" class="effort-btn" data-effort="3"><span class="en">Max</span><span class="es">3 · + brute force</span></button>
-      </div>
-      <button id="scanBtn" type="button">Scan</button>
-    </div>
-
-    <div class="opts" id="authRow">
-      <label><input type="checkbox" id="auth"> I own this target or have permission to test it (required for Max brute-force)</label>
-      <label id="bruteRow" style="display:none"><input type="checkbox" id="bruteLogin"> Also try default/lab logins</label>
-    </div>
-
-    <details id="credsDetails" style="display:none">
-      <summary>Lab credentials (optional, one per line: user:password)</summary>
-      <textarea id="creds" rows="4" placeholder="admin:labpass123"></textarea>
-    </details>
-
-    <div id="step"></div>
-    <div class="bar" id="bar"></div>
-    <div id="actions">
-      <button type="button" id="copyBtn">Copy report</button>
-      <button type="button" id="mdBtn">Download .md</button>
-      <button type="button" id="jsonBtn">Download .json</button>
-    </div>
+<header class="appbar" id="appbar">
+  <div class="appbar-row">
+    <div class="logo">${svg("radar", "ic lg")}</div>
+    <div class="app-name">LabScope</div>
+    <span class="verchip">Material You · Android 15</span>
   </div>
+  <div class="page-title-wrap">
+    <h1 id="pageTitle">Scan a target</h1>
+    <p class="page-sub" id="pageSub">Paste a website URL, domain or IP. Only scan systems you own or have permission to test.</p>
+  </div>
+</header>
 
-  <div id="results"><div class="empty">Results will appear here. Only scan targets you are authorised to test.</div></div>
+<main>
+  <!-- ============ SCAN VIEW ============ -->
+  <section id="view-scan">
+    <div class="lbl" style="margin-top:2px">Target</div>
+    <div class="textfield" id="targetField">
+      <span class="lead">${svg("search")}</span>
+      <input id="target" type="text" inputmode="url" autocomplete="off" spellcheck="false"
+             placeholder="example.com, https://lab.local or 192.168.1.5">
+      <button type="button" class="iconbtn" id="clearBtn" aria-label="Clear target" style="display:none">${svg("close", "ic sm")}</button>
+    </div>
 
-  <footer>LabScope — scan only systems you own or are authorised to test (lab / CTF).</footer>
-</div>
+    <div class="lbl">Effort</div>
+    <div class="seg" id="effortSeg" role="group" aria-label="Effort level">
+      <button type="button" class="ripple" data-value="1"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("bolt", "ic sm")}</span><span>Lite</span></button>
+      <button type="button" class="ripple sel" data-value="2"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("speed", "ic sm")}</span><span>Medium</span></button>
+      <button type="button" class="ripple" data-value="3"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("shield", "ic sm")}</span><span>Max</span></button>
+    </div>
+    <p class="support" id="effortDesc">Medium · Deeper recon with the full port scan and TLS audit.</p>
+
+    <button type="button" class="scanbtn ripple" id="scanBtn">${svg("radar")}<span id="scanBtnTxt">Scan target</span></button>
+
+    <div class="card">
+      <div class="row first" id="authRow">
+        <span class="ric">${svg("shield")}</span>
+        <div><div class="rtitle">I’m authorised to test this target</div>
+        <div class="rsub">You own it, or have written permission. Required for Max brute-force checks.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="authSwitch" role="switch" aria-checked="false" aria-label="Authorised to test this target"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row" id="bruteRow" style="display:none">
+        <span class="ric">${svg("key")}</span>
+        <div><div class="rtitle">Try lab logins</div>
+        <div class="rsub">Bounded, throttled default-credential test on the login form (Max only).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="bruteSwitch" role="switch" aria-checked="false" aria-label="Try lab logins"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div id="advWrap" style="display:none">
+        <button type="button" class="expandbtn" id="advToggle" aria-expanded="false">
+          <span style="color:var(--primary);display:inline-flex">${svg("tune", "ic sm")}</span> Advanced login options ${svg("expand_more")}
+        </button>
+        <div class="adv-body" id="advBody" style="display:none">
+          <div class="field-lbl">Login URL (optional — defaults to target /login)</div>
+          <div class="textfield small-field"><span class="lead">${svg("login", "ic sm")}</span>
+            <input id="loginUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://lab.local/login"></div>
+          <div class="field-grid">
+            <div><div class="field-lbl">Username field</div>
+              <div class="textfield small-field"><input id="userField" type="text" value="username" autocomplete="off" spellcheck="false"></div></div>
+            <div><div class="field-lbl">Password field</div>
+              <div class="textfield small-field"><input id="passField" type="text" value="password" autocomplete="off" spellcheck="false"></div></div>
+          </div>
+          <div class="field-lbl">Lab credentials (optional, one per line: user:password)</div>
+          <textarea class="creds" id="creds" rows="4" placeholder="admin:labpass123"></textarea>
+          <p class="support">Blank = built-in default/lab credential list. Use only on your own lab systems.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="linear" role="progressbar" aria-label="Scanning"></div>
+      <ul class="steps" id="stepList"></ul>
+    </div>
+
+    <div id="actions">
+      <button type="button" class="chip-btn ripple" id="copyBtn">${svg("content_copy", "ic sm")} Copy report</button>
+      <button type="button" class="chip-btn ripple" id="mdBtn">${svg("download", "ic sm")} Download .md</button>
+      <button type="button" class="chip-btn ripple" id="jsonBtn">${svg("download", "ic sm")} Download .json</button>
+    </div>
+
+    <div id="results">
+      <div class="card empty-state">
+        <div class="empty-ic">${svg("radar", "ic lg")}</div>
+        <h2>No scans yet</h2>
+        <p>Paste a target above and tap <b>Scan target</b>. Lite gives fast recon in plain words,
+        Medium goes deeper, and Max adds vulnerability tests and brute force on authorised lab targets.</p>
+      </div>
+    </div>
+    <footer>LabScope — authorised lab / CTF auditor. Scan only systems you own or are authorised to test.</footer>
+  </section>
+
+  <!-- ============ SETTINGS VIEW ============ -->
+  <section id="view-settings" style="display:none">
+    <div class="card" style="margin-top:2px">
+      <h2><span class="hic">${svg("palette")}</span> Appearance</h2>
+      <p class="desc">Material You dynamic colour — every colour on this screen is generated from one seed colour, just like Android 15.</p>
+      <div class="lbl">Theme</div>
+      <div class="seg small" id="themeSeg" role="group" aria-label="Theme">
+        <button type="button" class="ripple" data-value="system"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("brightness_auto", "ic sm")}</span><span>System</span></button>
+        <button type="button" class="ripple" data-value="light"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("light_mode", "ic sm")}</span><span>Light</span></button>
+        <button type="button" class="ripple" data-value="dark"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("dark_mode", "ic sm")}</span><span>Dark</span></button>
+      </div>
+      <div class="lbl">Dynamic colour</div>
+      <div class="swatches" id="swatches">
+        <button type="button" class="swatch ripple" data-seed="#6750A4" style="--sw:#6750A4" aria-label="Baseline purple">${svg("check")}</button>
+        <button type="button" class="swatch ripple" data-seed="#0061A4" style="--sw:#0061A4" aria-label="Ocean blue">${svg("check")}</button>
+        <button type="button" class="swatch ripple" data-seed="#00696D" style="--sw:#00696D" aria-label="Teal">${svg("check")}</button>
+        <button type="button" class="swatch ripple" data-seed="#3E7A3E" style="--sw:#3E7A3E" aria-label="Forest green">${svg("check")}</button>
+        <button type="button" class="swatch ripple" data-seed="#A33B3B" style="--sw:#A33B3B" aria-label="Coral red">${svg("check")}</button>
+        <button type="button" class="swatch ripple" data-seed="#7A4E9E" style="--sw:#7A4E9E" aria-label="Lavender">${svg("check")}</button>
+        <label class="swatch custom" aria-label="Custom colour"><input type="color" id="customSeed" value="#6750A4"></label>
+      </div>
+      <div class="preview">
+        <div class="pv pv-p">Primary</div>
+        <div class="pv pv-s">Secondary container</div>
+        <div class="pv pv-t">Tertiary container</div>
+        <div class="pv pv-surf">Surface</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("tune")}</span> Scan defaults</h2>
+      <p class="desc">These defaults apply to the Scan screen and to the CLI when matching flags aren’t given.</p>
+      <div class="lbl">Default effort</div>
+      <div class="seg small" id="defaultEffortSeg" role="group" aria-label="Default effort">
+        <button type="button" class="ripple" data-value="1"><span class="check-ic">${svg("check", "ic sm")}</span><span>Lite</span></button>
+        <button type="button" class="ripple" data-value="2"><span class="check-ic">${svg("check", "ic sm")}</span><span>Medium</span></button>
+        <button type="button" class="ripple" data-value="3"><span class="check-ic">${svg("check", "ic sm")}</span><span>Max</span></button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="ric">${svg("schedule")}</span>
+        <div><div class="rtitle">Port timeout</div>
+        <div class="rsub">Per-connection probe timeout. Higher is slower but reaches more hosts.</div></div>
+        <span class="rsp valchip" id="timeoutVal">900 ms</span>
+      </div>
+      <input type="range" id="timeoutRange" min="200" max="3000" step="100" value="900" aria-label="Port timeout in milliseconds">
+      <div class="range-ends"><span>200 ms · fast</span><span>3 000 ms · thorough</span></div>
+      <div class="row first" style="margin-top:6px">
+        <span class="ric">${svg("dns")}</span>
+        <div><div class="rtitle">Subdomain brute force</div>
+        <div class="rsub">Max effort: try 143 common subdomains.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setSubSwitch" role="switch" aria-checked="true" aria-label="Subdomain brute force"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("manage_search")}</span>
+        <div><div class="rtitle">Path discovery</div>
+        <div class="rsub">Max effort: probe 195 paths for exposed files and admin pages.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setPathsSwitch" role="switch" aria-checked="true" aria-label="Path discovery"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("key")}</span>
+        <div><div class="rtitle">Try lab logins by default</div>
+        <div class="rsub">Max effort: pre-tick the lab-login test. Authorisation is still required.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setLoginSwitch" role="switch" aria-checked="false" aria-label="Try lab logins by default"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("search")}</span> Results</h2>
+      <div class="lbl" style="margin-top:0">Default result view</div>
+      <div class="seg small" id="resultViewSeg" role="group" aria-label="Default result view">
+        <button type="button" class="ripple" data-value="both"><span class="check-ic">${svg("check", "ic sm")}</span><span>Summary + details</span></button>
+        <button type="button" class="ripple" data-value="summary"><span class="check-ic">${svg("check", "ic sm")}</span><span>Summary only</span></button>
+        <button type="button" class="ripple" data-value="raw"><span class="check-ic">${svg("check", "ic sm")}</span><span>Raw text</span></button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="ric">${svg("schedule")}</span>
+        <div><div class="rtitle">Remember last target</div>
+        <div class="rsub">Re-open the UI with your previous target already in the input bar.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setRememberSwitch" role="switch" aria-checked="true" aria-label="Remember last target"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("settings")}</span> Configuration file</h2>
+      <p class="desc">Settings save to <code class="path" id="configPath">labscan.config.json</code> on this device
+      (edit it by hand, or set <code class="path">LABSCAN_CONFIG</code>). The CLI reads the same file for defaults.</p>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px">
+        <button type="button" class="chip-btn ripple" id="exportBtn">${svg("download", "ic sm")} Export</button>
+        <label class="chip-btn ripple" for="importFile" style="cursor:pointer">${svg("upload", "ic sm")} Import</label>
+        <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+        <button type="button" class="chip-btn ripple btn-error" id="resetBtn">${svg("restart_alt", "ic sm")} Reset defaults</button>
+      </div>
+      <div class="cfg-status" id="configStatus">Loading saved config…</div>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("shield")}</span> About this design</h2>
+      <p class="desc">Android 15 / Material You (Material Design 3): dynamic colour, tonal surfaces, pill fields,
+      segmented buttons, switches and a bottom navigation bar — built from Google’s open-source Material
+      Design 3 tokens/components (Apache-2.0) with Material Symbols icons (Apache-2.0), embedded for offline use.</p>
+      <p class="desc">Brute-force phases (Max) only run on targets you confirm you are authorised to test — lab/CTF or written permission.</p>
+    </div>
+    <footer>LabScope · scan only systems you own or are authorised to test.</footer>
+  </section>
+</main>
+
+<nav class="bottomnav" aria-label="Primary">
+  <div class="navinner">
+    <button type="button" class="ripple sel" data-nav="scan"><span class="navicon">${svg("radar")}</span><span>Scan</span></button>
+    <button type="button" class="ripple" data-nav="settings"><span class="navicon">${svg("tune")}</span><span>Settings</span></button>
+  </div>
+</nav>
+<div id="snackbar" role="status"></div>
 
 <script>
-var state = { effort: 2, scanning: false, done: null };
+var ICON_PATHS = ${JSON.stringify(ICON_PATHS)};
+function icon(name, cls){ cls = cls || "ic sm"; return '<svg class="' + cls + '" viewBox="0 -960 960 960" aria-hidden="true"><path d="' + (ICON_PATHS[name] || "") + '"/></svg>'; }
 function $(id){ return document.getElementById(id); }
-function esc(s){ return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function esc(s){ return String(s == null ? "" : s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/\"/g,"&quot;"); }
+function storeGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k,v); } catch(e){} }
 
-var effortBtns = document.querySelectorAll(".effort-btn");
-effortBtns.forEach(function(b){
-  b.addEventListener("click", function(){
-    effortBtns.forEach(function(x){ x.classList.remove("sel"); });
-    b.classList.add("sel");
-    state.effort = parseInt(b.getAttribute("data-effort"), 10);
-    var max = state.effort === 3;
-    $("bruteRow").style.display = max ? "" : "none";
-    $("credsDetails").style.display = (max && $("bruteLogin").checked) ? "" : "none";
-    if (!max) $("bruteLogin").checked = false;
+/* ---------- settings ---------- */
+var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
+  subdomains:true, paths:true, bruteLoginDefault:false, rememberTarget:true, resultView:"both" };
+function sanitize(raw, base){
+  var o = {}; var k;
+  for (k in DEFAULTS) o[k] = base[k];
+  if (!raw || typeof raw !== "object") return o;
+  if (raw.theme === "system" || raw.theme === "light" || raw.theme === "dark") o.theme = raw.theme;
+  if (typeof raw.seed === "string" && /^#[0-9a-fA-F]{6}$/.test(raw.seed)) o.seed = raw.seed.toUpperCase();
+  var e = parseInt(raw.defaultEffort, 10); if (e >= 1 && e <= 3) o.defaultEffort = e;
+  var t = parseInt(raw.timeoutMs, 10); if (!isNaN(t)) o.timeoutMs = Math.min(5000, Math.max(200, t));
+  if (typeof raw.subdomains === "boolean") o.subdomains = raw.subdomains;
+  if (typeof raw.paths === "boolean") o.paths = raw.paths;
+  if (typeof raw.bruteLoginDefault === "boolean") o.bruteLoginDefault = raw.bruteLoginDefault;
+  if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
+  if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
+  return o;
+}
+var settings = sanitize(JSON.parse(storeGet("labscan-settings-v1") || "{}"), DEFAULTS);
+var saveTimer = null;
+function setCfgStatus(msg){ $("configStatus").textContent = msg; }
+function saveSettings(){
+  storeSet("labscan-settings-v1", JSON.stringify(settings));
+  setCfgStatus("Saving…");
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){
+    fetch("/config", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(settings) })
+      .then(function(r){ return r.json(); })
+      .then(function(j){
+        if (j.path) $("configPath").textContent = j.path;
+        setCfgStatus("Saved to this device’s config file.");
+      })
+      .catch(function(){ setCfgStatus("Saved on this device (server config unavailable — kept in browser)."); });
+  }, 350);
+}
+function loadSettings(){
+  try {
+    fetch("/config").then(function(r){ return r.json(); }).then(function(j){
+      if (j && j.config){
+        settings = sanitize(j.config, DEFAULTS);
+        storeSet("labscan-settings-v1", JSON.stringify(settings));
+        if (j.path) $("configPath").textContent = j.path;
+        setCfgStatus("Loaded your saved config.");
+      }
+      applySettingsUI();
+    }).catch(function(){ setCfgStatus("Using settings saved in this browser."); applySettingsUI(); });
+  } catch(e){ applySettingsUI(); }
+}
+
+/* ---------- dynamic colour (Material You tonal palettes from a seed) ---------- */
+function clamp(v,a,b){ return Math.min(b, Math.max(a, v)); }
+function hexToHsl(hex){
+  var n = parseInt(hex.slice(1), 16), r = ((n >> 16) & 255)/255, g = ((n >> 8) & 255)/255, b = (n & 255)/255;
+  var mx = Math.max(r,g,b), mn = Math.min(r,g,b), h = 0, s = 0, l = (mx+mn)/2;
+  if (mx !== mn){
+    var d = mx-mn;
+    s = l > 0.5 ? d/(2-mx-mn) : d/(mx+mn);
+    if (mx === r) h = (g-b)/d + (g < b ? 6 : 0);
+    else if (mx === g) h = (b-r)/d + 2;
+    else h = (r-g)/d + 4;
+    h *= 60;
+  }
+  return { h:h, s:s*100, l:l*100 };
+}
+function applyPalette(seed, dark){
+  var c = hexToHsl(seed), H = c.h, S = c.s;
+  function P(h,s){ return function(t){ return "hsl(" + Math.round(h) + "," + Math.round(s) + "%," + t + "%)"; }; }
+  var pri = P(H, clamp(S,24,92)), sec = P(H, clamp(S*0.32,10,36)),
+      ter = P((H+60)%360, clamp(S*0.55,16,64)), neu = P(H, clamp(S*0.08,4,12)),
+      err = P(4, 92);
+  var root = document.documentElement.style, T = {};
+  if (!dark){
+    T["--primary"]=pri(40); T["--on-primary"]=pri(100); T["--primary-container"]=pri(90); T["--on-primary-container"]=pri(10);
+    T["--secondary"]=sec(40); T["--on-secondary"]=sec(100); T["--secondary-container"]=sec(90); T["--on-secondary-container"]=sec(10);
+    T["--tertiary"]=ter(40); T["--on-tertiary"]=ter(100); T["--tertiary-container"]=ter(90); T["--on-tertiary-container"]=ter(10);
+    T["--surface"]=neu(98); T["--on-surface"]=neu(10); T["--on-surface-variant"]=neu(30);
+    T["--surface-container-lowest"]=neu(100); T["--surface-container-low"]=neu(96); T["--surface-container"]=neu(94);
+    T["--surface-container-high"]=neu(92); T["--surface-container-highest"]=neu(90);
+    T["--outline"]=neu(50); T["--outline-variant"]=neu(80);
+    T["--error"]=err(40); T["--on-error"]=err(100); T["--error-container"]=err(90); T["--on-error-container"]=err(10);
+  } else {
+    T["--primary"]=pri(80); T["--on-primary"]=pri(20); T["--primary-container"]=pri(30); T["--on-primary-container"]=pri(90);
+    T["--secondary"]=sec(80); T["--on-secondary"]=sec(20); T["--secondary-container"]=sec(30); T["--on-secondary-container"]=sec(90);
+    T["--tertiary"]=ter(80); T["--on-tertiary"]=ter(20); T["--tertiary-container"]=ter(30); T["--on-tertiary-container"]=ter(90);
+    T["--surface"]=neu(6); T["--on-surface"]=neu(90); T["--on-surface-variant"]=neu(80);
+    T["--surface-container-lowest"]=neu(4); T["--surface-container-low"]=neu(10); T["--surface-container"]=neu(12);
+    T["--surface-container-high"]=neu(16); T["--surface-container-highest"]=neu(20);
+    T["--outline"]=neu(60); T["--outline-variant"]=neu(30);
+    T["--error"]=err(80); T["--on-error"]=err(20); T["--error-container"]=err(30); T["--on-error-container"]=err(90);
+  }
+  for (var k in T) root.setProperty(k, T[k]);
+  var meta = $("metaTheme"); if (meta) meta.setAttribute("content", T["--surface"]);
+}
+function applyTheme(){
+  var dark = settings.theme === "dark" ||
+    (settings.theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+  applyPalette(settings.seed, dark);
+}
+if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){
+  if (settings.theme === "system") applyTheme();
+});
+
+/* ---------- switches & segmented controls ---------- */
+function paintSwitch(el, on){ el.classList.toggle("on", !!on); el.setAttribute("aria-checked", on ? "true" : "false"); }
+function isOn(el){ return el.classList.contains("on"); }
+function paintSeg(id, value){
+  var btns = $(id).querySelectorAll("button");
+  btns.forEach(function(b){ b.classList.toggle("sel", b.getAttribute("data-value") === String(value)); });
+}
+function bindSeg(id, cb){
+  $(id).querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){ paintSeg(id, b.getAttribute("data-value")); cb(b.getAttribute("data-value")); });
   });
+}
+function bindSwitch(id, cb){
+  $(id).addEventListener("click", function(){ var on = !isOn(this); paintSwitch(this, on); cb(on); });
+}
+
+/* ---------- scan state ---------- */
+var state = { effort: settings.defaultEffort, scanning:false, done:null };
+var EFFORT_DESC = {
+  1:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words.",
+  2:"Medium · Deeper recon with the full port scan and TLS audit.",
+  3:"Max · Recon + vulnerability tests + brute force. Authorised targets only."
+};
+function updateEffortUI(){
+  $("effortDesc").textContent = EFFORT_DESC[state.effort] || "";
+  var max = state.effort === 3;
+  $("bruteRow").style.display = max ? "" : "none";
+  if (!max){ paintSwitch($("bruteSwitch"), false); $("advWrap").style.display = "none"; $("advBody").style.display = "none"; $("advToggle").classList.remove("open"); }
+  else if (settings.bruteLoginDefault) setBruteLogin(true);
+}
+function setBruteLogin(on){
+  paintSwitch($("bruteSwitch"), on);
+  $("advWrap").style.display = on ? "" : "none";
+  if (!on){ $("advBody").style.display = "none"; $("advToggle").classList.remove("open"); $("advToggle").setAttribute("aria-expanded","false"); }
+}
+bindSeg("effortSeg", function(v){ state.effort = parseInt(v,10); updateEffortUI(); });
+bindSwitch("authSwitch", function(on){ if (on) $("authRow").classList.remove("attention"); });
+bindSwitch("bruteSwitch", function(on){ setBruteLogin(on); });
+$("advToggle").addEventListener("click", function(){
+  var body = $("advBody"), open = body.style.display !== "none";
+  body.style.display = open ? "none" : "";
+  this.classList.toggle("open", !open);
+  this.setAttribute("aria-expanded", open ? "false" : "true");
 });
-$("bruteLogin").addEventListener("change", function(){
-  $("credsDetails").style.display = this.checked ? "" : "none";
-});
+$("target").addEventListener("input", function(){ $("clearBtn").style.display = this.value ? "" : "none"; });
+$("clearBtn").addEventListener("click", function(){ $("target").value = ""; $("clearBtn").style.display = "none"; $("target").focus(); });
 $("target").addEventListener("keydown", function(e){ if (e.key === "Enter") startScan(); });
 $("scanBtn").addEventListener("click", startScan);
 
+var snackTimer = null;
+function snack(msg){
+  var el = $("snackbar"); el.textContent = msg; el.classList.add("show");
+  clearTimeout(snackTimer);
+  snackTimer = setTimeout(function(){ el.classList.remove("show"); }, 4200);
+}
 function setScanning(on){
   state.scanning = on;
   $("scanBtn").disabled = on;
-  $("scanBtn").textContent = on ? "Scanning…" : "Scan";
-  $("bar").style.display = on ? "block" : "none";
-  if (!on) $("step").textContent = "";
+  $("scanBtnTxt").textContent = on ? "Scanning…" : "Scan target";
+  $("effortSeg").querySelectorAll("button").forEach(function(b){ b.disabled = on; });
+  $("progressWrap").style.display = on ? "block" : "none";
+  if (on) $("stepList").innerHTML = "";
 }
-function setStep(msg){ $("step").textContent = msg ? ("▸ " + msg) : ""; }
-
+function addStep(msg){
+  var list = $("stepList");
+  var items = list.querySelectorAll("li");
+  items.forEach(function(li){ li.classList.remove("latest"); });
+  if (items.length && items[items.length-1].getAttribute("data-msg") === msg) return;
+  var li = document.createElement("li");
+  li.className = "latest"; li.setAttribute("data-msg", msg);
+  li.innerHTML = '<span class="sic">' + icon("check") + "</span><span></span>";
+  li.querySelector("span:last-child").textContent = msg;
+  list.appendChild(li);
+}
 function startScan(){
   if (state.scanning) return;
   var target = $("target").value.trim();
-  if (!target){ setStep("Enter a website, domain or IP first."); $("target").focus(); return; }
-  var authorised = $("auth").checked;
+  if (!target){ snack("Enter a website, domain or IP first."); $("target").focus(); return; }
+  var authorised = isOn($("authSwitch"));
   if (state.effort === 3 && !authorised){
     $("authRow").classList.add("attention");
-    setStep("Max effort needs the authorised confirmation — tick the box (lab/CTF or written permission only).");
-    setTimeout(function(){ $("authRow").classList.remove("attention"); }, 6000);
+    $("authRow").scrollIntoView({ behavior:"smooth", block:"center" });
+    snack("Max effort needs the authorised confirmation — switch it on (lab/CTF or written permission only).");
     return;
   }
   $("authRow").classList.remove("attention");
+  if (settings.rememberTarget) storeSet("labscan-last-target", target); else storeSet("labscan-last-target", null);
   $("actions").style.display = "none";
   state.done = null;
-  $("results").innerHTML = '<div class="empty">Working… steps will stream here.</div>';
+  $("results").innerHTML = '<div class="card empty-state"><div class="empty-ic">' + icon("radar","ic lg") +
+    '</div><h2>Scanning…</h2><p>Steps stream below as work completes.</p></div>';
   setScanning(true);
-  setStep("starting");
+  addStep("starting");
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
-    bruteLogin: state.effort === 3 && $("bruteLogin").checked,
-    credsText: $("creds").value
+    bruteLogin: state.effort === 3 && isOn($("bruteSwitch")),
+    credsText: $("creds").value,
+    loginUrl: $("loginUrl").value.trim(),
+    userField: $("userField").value.trim() || "username",
+    passField: $("passField").value.trim() || "password",
+    timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
+    resultView: settings.resultView
   };
-  fetch("/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) })
+  fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
     .then(function(res){
-      var reader = res.body.getReader();
-      var dec = new TextDecoder();
-      var buf = "";
+      var reader = res.body.getReader(); var dec = new TextDecoder(); var buf = "";
       function pump(){
         return reader.read().then(function(kv){
           if (kv.done) return;
-          buf += dec.decode(kv.value, { stream: true });
-          var parts = buf.split("\n\n");
-          buf = parts.pop() || "";
+          buf += dec.decode(kv.value, { stream:true });
+          var parts = buf.split("\\n\\n"); buf = parts.pop() || "";
           parts.forEach(function(part){
-            var lines = part.split("\n");
-            for (var i=0;i<lines.length;i++){
-              var line = lines[i].trim();
-              if (line.indexOf("data: ") === 0){
-                try { handle(JSON.parse(line.slice(6))); } catch(e) {}
-              }
-            }
+            part.split("\\n").forEach(function(line){
+              line = line.trim();
+              if (line.indexOf("data: ") === 0){ try { handle(JSON.parse(line.slice(6))); } catch(e){} }
+            });
           });
           return pump();
         });
       }
       return pump();
     })
-    .catch(function(e){ setStep("Error: " + e.message); setScanning(false); });
+    .catch(function(e){ snack("Error: " + e.message); setScanning(false); });
 }
-
 function handle(ev){
-  if (ev.type === "step"){ setStep(ev.msg); }
+  if (ev.type === "step"){ addStep(ev.msg); }
   else if (ev.type === "done"){ state.done = ev; renderDone(ev); setScanning(false); }
-  else if (ev.type === "error"){ setStep("Error: " + (ev.message || "failed")); setScanning(false); }
+  else if (ev.type === "error"){ snack("Error: " + (ev.message || "failed")); setScanning(false); }
 }
-
+var SEV_ICON = { PASS:"check_circle", WARN:"warning", FAIL:"error", INFO:"info" };
 function renderDone(ev){
   var html = "";
-  if (ev.summary && ev.summary.length){
-    html += '<div class="summary"><h3>In plain words</h3><ul style="margin:0;padding-left:18px">';
-    ev.summary.forEach(function(s){ html += "<li>" + esc(s) + "</li>"; });
-    html += "</ul></div>";
+  var views = settings.resultView;
+  if (views === "raw"){
+    html += '<div class="card"><h3>Raw report</h3><pre class="raw">' + esc(ev.text || "") + "</pre></div>";
+  } else {
+    if (ev.summary && ev.summary.length){
+      html += '<div class="summary-card"><h2>' + icon("check_circle","ic sm") + " In plain words</h2><ul>";
+      ev.summary.forEach(function(s){ html += "<li>" + esc(s) + "</li>"; });
+      html += "</ul></div>";
+    }
+    if (views === "both"){
+      var order = [], by = {};
+      (ev.findings || []).forEach(function(f){
+        if (!by[f.section]){ by[f.section] = []; order.push(f.section); }
+        by[f.section].push(f);
+      });
+      order.forEach(function(sec){
+        html += '<div class="card"><h3>' + esc(sec) + "</h3>";
+        by[sec].forEach(function(f){
+          html += '<div class="finding"><span class="sevicon sev-' + esc(f.sev) + '">' + icon(SEV_ICON[f.sev] || "info") +
+            '</span><div><span class="f-title">' + esc(f.title) + "</span>" +
+            (f.detail ? '<div class="f-detail">' + esc(f.detail) + "</div>" : "") + "</div></div>";
+        });
+        html += "</div>";
+      });
+      if (!order.length) html += '<div class="card"><p class="desc">No findings.</p></div>';
+    }
   }
-  var order = [], by = {};
-  (ev.findings || []).forEach(function(f){
-    if (!by[f.section]){ by[f.section] = []; order.push(f.section); }
-    by[f.section].push(f);
-  });
-  order.forEach(function(sec){
-    html += '<div class="section"><h3>' + esc(sec) + "</h3>";
-    by[sec].forEach(function(f){
-      html += '<div class="finding"><span class="pill sev-' + esc(f.sev) + '">' + esc(f.sev) + "</span><div><span class=\"f-title\">" + esc(f.title) + "</span>" + (f.detail ? ' <span class="f-detail">— ' + esc(f.detail) + "</span>" : "") + "</div></div>";
+  if (ev.counts){
+    var chips = "";
+    ["PASS","WARN","FAIL","INFO"].forEach(function(k){
+      if (ev.counts[k]) chips += '<span class="count-chip sev-' + k + '">' + icon(SEV_ICON[k]) + " " + ev.counts[k] + " " + k.toLowerCase() + "</span>";
     });
-    html += "</div>";
-  });
-  if (!order.length) html = '<div class="empty">No findings.</div>';
+    if (chips) html = '<div class="counts">' + chips + "</div>" + html;
+  }
   $("results").innerHTML = html;
   $("actions").style.display = "flex";
 }
-
 function download(name, content, type){
-  var blob = new Blob([content], { type: type });
+  var blob = new Blob([content], { type:type });
   var a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
   setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 $("copyBtn").addEventListener("click", function(){
   if (!state.done) return;
   var text = state.done.text || "";
   if (navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(function(){ setStep("Report copied."); });
+    navigator.clipboard.writeText(text).then(function(){ snack("Report copied to clipboard."); },
+      function(){ snack("Copy failed — use Download."); });
   } else {
-    var ta = document.createElement("textarea");
-    ta.value = text; document.body.appendChild(ta); ta.select();
-    try { document.execCommand("copy"); setStep("Report copied."); } catch(e) { setStep("Copy failed — use Download."); }
+    var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy"); snack("Report copied to clipboard."); }
+    catch(e){ snack("Copy failed — use Download."); }
     ta.remove();
   }
 });
-$("mdBtn").addEventListener("click", function(){ if (state.done) download("labscan-report.md", state.done.md || "", "text/markdown"); });
-$("jsonBtn").addEventListener("click", function(){ if (state.done) download("labscan-report.json", state.done.json || "", "application/json"); });
+$("mdBtn").addEventListener("click", function(){ if (state.done){ download("labscan-report.md", state.done.md || "", "text/markdown"); snack("Markdown report downloaded."); } });
+$("jsonBtn").addEventListener("click", function(){ if (state.done){ download("labscan-report.json", state.done.json || "", "application/json"); snack("JSON report downloaded."); } });
+
+/* ---------- settings bindings ---------- */
+function applySettingsUI(){
+  paintSeg("themeSeg", settings.theme);
+  paintSeg("defaultEffortSeg", settings.defaultEffort);
+  paintSeg("resultViewSeg", settings.resultView);
+  paintSwitch($("setSubSwitch"), settings.subdomains);
+  paintSwitch($("setPathsSwitch"), settings.paths);
+  paintSwitch($("setLoginSwitch"), settings.bruteLoginDefault);
+  paintSwitch($("setRememberSwitch"), settings.rememberTarget);
+  var range = $("timeoutRange");
+  range.value = settings.timeoutMs;
+  $("timeoutVal").textContent = settings.timeoutMs + " ms";
+  document.querySelectorAll(".swatch[data-seed]").forEach(function(b){
+    b.classList.toggle("sel", b.getAttribute("data-seed").toUpperCase() === settings.seed.toUpperCase());
+  });
+  var cs = $("customSeed"); if (cs) cs.value = settings.seed;
+  applyTheme();
+  state.effort = settings.defaultEffort;
+  paintSeg("effortSeg", state.effort);
+  updateEffortUI();
+  if (settings.rememberTarget){
+    var last = storeGet("labscan-last-target");
+    if (last && !$("target").value){ $("target").value = last; $("clearBtn").style.display = ""; }
+  }
+}
+bindSeg("themeSeg", function(v){ settings.theme = v; applyTheme(); saveSettings(); });
+bindSeg("defaultEffortSeg", function(v){
+  settings.defaultEffort = parseInt(v,10);
+  state.effort = settings.defaultEffort; paintSeg("effortSeg", state.effort); updateEffortUI();
+  saveSettings();
+});
+bindSeg("resultViewSeg", function(v){
+  settings.resultView = v; saveSettings();
+  if (state.done) renderDone(state.done);
+});
+$("timeoutRange").addEventListener("input", function(){
+  settings.timeoutMs = parseInt(this.value,10);
+  $("timeoutVal").textContent = settings.timeoutMs + " ms";
+  saveSettings();
+});
+bindSwitch("setSubSwitch", function(on){ settings.subdomains = on; saveSettings(); });
+bindSwitch("setPathsSwitch", function(on){ settings.paths = on; saveSettings(); });
+bindSwitch("setLoginSwitch", function(on){
+  settings.bruteLoginDefault = on; saveSettings();
+  if (state.effort === 3) setBruteLogin(on);
+});
+bindSwitch("setRememberSwitch", function(on){
+  settings.rememberTarget = on; saveSettings();
+  if (!on) storeSet("labscan-last-target", null);
+});
+document.querySelectorAll(".swatch[data-seed]").forEach(function(b){
+  b.addEventListener("click", function(){
+    settings.seed = b.getAttribute("data-seed").toUpperCase();
+    applyTheme(); applySettingsUI(); saveSettings();
+  });
+});
+$("customSeed").addEventListener("input", function(){
+  settings.seed = this.value.toUpperCase(); applyTheme();
+  document.querySelectorAll(".swatch[data-seed]").forEach(function(b){ b.classList.remove("sel"); });
+});
+$("customSeed").addEventListener("change", function(){ saveSettings(); });
+$("exportBtn").addEventListener("click", function(){
+  download("labscan-settings.json", JSON.stringify(settings, null, 2) + "\\n", "application/json");
+  snack("Settings exported as labscan-settings.json.");
+});
+$("importFile").addEventListener("change", function(){
+  var f = this.files && this.files[0]; this.value = "";
+  if (!f) return;
+  var reader = new FileReader();
+  reader.onload = function(){
+    try {
+      var parsed = JSON.parse(String(reader.result || "{}"));
+      settings = sanitize(parsed.config || parsed, settings);
+      applySettingsUI(); saveSettings();
+      snack("Settings imported and saved.");
+    } catch(e){ snack("Import failed — not a valid settings JSON file."); }
+  };
+  reader.readAsText(f);
+});
+$("resetBtn").addEventListener("click", function(){
+  settings = sanitize({}, DEFAULTS);
+  applySettingsUI(); saveSettings();
+  snack("Settings reset to defaults.");
+});
+
+/* ---------- views, app bar, ripple ---------- */
+function setView(name){
+  var scan = name === "scan";
+  $("view-scan").style.display = scan ? "" : "none";
+  $("view-settings").style.display = scan ? "none" : "";
+  document.querySelectorAll(".navinner button").forEach(function(b){
+    b.classList.toggle("sel", b.getAttribute("data-nav") === name);
+  });
+  $("pageTitle").textContent = scan ? "Scan a target" : "Settings";
+  $("pageSub").textContent = scan
+    ? "Paste a website URL, domain or IP. Only scan systems you own or have permission to test."
+    : "Appearance, scan defaults and the config file — saved on this device.";
+  window.scrollTo({ top:0, behavior:"smooth" });
+}
+document.querySelectorAll(".navinner button").forEach(function(b){
+  b.addEventListener("click", function(){ setView(b.getAttribute("data-nav")); });
+});
+window.addEventListener("scroll", function(){
+  $("appbar").classList.toggle("compact", window.scrollY > 36);
+}, { passive:true });
+document.addEventListener("pointerdown", function(e){
+  var el = e.target.closest ? e.target.closest(".ripple") : null;
+  if (!el) return;
+  var r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
+  var span = document.createElement("span");
+  span.className = "rr";
+  span.style.width = span.style.height = d + "px";
+  span.style.left = (e.clientX - r.left - d/2) + "px";
+  span.style.top = (e.clientY - r.top - d/2) + "px";
+  el.appendChild(span);
+  setTimeout(function(){ span.remove(); }, 600);
+});
+
+/* init */
+applySettingsUI();
+loadSettings();
 </script>
 </body>
 </html>`;
+
+function readBody(req: http.IncomingMessage, limit: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (d: Buffer) => {
+      size += d.length;
+      if (size > limit) { req.destroy(); reject(new Error("body too large")); return; }
+      chunks.push(d);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function json(res: http.ServerResponse, code: number, obj: unknown): void {
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(obj));
+}
 
 export function startUi(port = 8790): void {
   const server = http.createServer((req, res) => {
     const url = req.url ?? "/";
     if (req.method === "GET" && (url === "/" || url === "/index.html")) {
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
       res.end(HTML);
       return;
     }
     if (req.method === "GET" && url === "/health") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ ok: true, app: "LabScope UI" }));
+      json(res, 200, { ok: true, app: "LabScope UI", design: "Material You (Android 15)", config: configPath() });
+      return;
+    }
+    if (req.method === "GET" && url === "/config") {
+      json(res, 200, { config: loadConfig(), path: configPath() });
+      return;
+    }
+    if (req.method === "POST" && url === "/config") {
+      readBody(req, 50_000)
+        .then((body) => {
+          let parsed: Record<string, unknown> = {};
+          try {
+            parsed = JSON.parse(body || "{}") as Record<string, unknown>;
+          } catch {
+            json(res, 400, { error: "bad json" });
+            return;
+          }
+          const incoming = (parsed.config ?? parsed) as Record<string, unknown>;
+          const clean = saveConfig(sanitizeConfig(incoming, loadConfig()));
+          json(res, 200, { ok: true, config: clean, path: configPath() });
+        })
+        .catch(() => { if (!res.headersSent) json(res, 400, { error: "bad request" }); });
       return;
     }
     if (req.method === "POST" && url === "/scan") {
-      const chunks: Buffer[] = [];
-      let size = 0;
-      req.on("data", (d: Buffer) => {
-        size += d.length;
-        if (size > 200_000) { req.destroy(); return; }
-        chunks.push(d);
-      });
-      req.on("end", async () => {
-        let opts: Record<string, unknown> = {};
-        try {
-          opts = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}") as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, { "content-type": "application/json" });
-          res.end(JSON.stringify({ error: "bad json" }));
-          return;
-        }
-        const effortRaw = parseInt(String(opts.effort ?? "2"), 10);
-        const effort = Number.isNaN(effortRaw) ? 2 : Math.min(3, Math.max(1, effortRaw));
-        res.writeHead(200, {
-          "content-type": "text/event-stream",
-          "cache-control": "no-cache",
-          connection: "keep-alive",
-        });
-        const send = (obj: unknown) => { res.write("data: " + JSON.stringify(obj) + "\n\n"); };
-        const r = new Report();
-        try {
-          const code = await runScan(
-            {
+      readBody(req, 200_000)
+        .then(async (body) => {
+          let opts: Record<string, unknown> = {};
+          try {
+            opts = JSON.parse(body || "{}") as Record<string, unknown>;
+          } catch {
+            json(res, 400, { error: "bad json" });
+            return;
+          }
+          const cfg = loadConfig();
+          const effortRaw = opts.effort === undefined ? cfg.defaultEffort : parseInt(String(opts.effort), 10);
+          const effort = Number.isNaN(effortRaw) ? cfg.defaultEffort : Math.min(3, Math.max(1, effortRaw));
+          const toRaw = parseInt(String(opts.timeoutMs ?? cfg.timeoutMs), 10);
+          const timeoutMs = Number.isNaN(toRaw) ? cfg.timeoutMs : Math.min(5000, Math.max(200, toRaw));
+          const str = (v: unknown, max: number, def: string): string =>
+            typeof v === "string" && v.trim() ? v.trim().slice(0, max) : def;
+          res.writeHead(200, {
+            "content-type": "text/event-stream",
+            "cache-control": "no-cache",
+            connection: "keep-alive",
+          });
+          const send = (obj: unknown) => { res.write("data: " + JSON.stringify(obj) + "\n\n"); };
+          const r = new Report();
+          try {
+            const code = await runScan(
+              {
+                target: String(opts.target ?? ""),
+                effort,
+                authorised: !!opts.authorised,
+                bruteLogin: !!opts.bruteLogin,
+                credsText: opts.credsText ? String(opts.credsText) : undefined,
+                loginUrl: str(opts.loginUrl, 400, "") || undefined,
+                userField: str(opts.userField, 80, "username"),
+                passField: str(opts.passField, 80, "password"),
+                timeoutMs,
+                subdomains: opts.subdomains === undefined ? cfg.subdomains : !!opts.subdomains,
+                paths: opts.paths === undefined ? cfg.paths : !!opts.paths,
+              },
+              r,
+              (msg) => send({ type: "step", msg }),
+            );
+            const meta: Record<string, string | number | boolean> = {
               target: String(opts.target ?? ""),
               effort,
+              effortName: effortName(effort),
               authorised: !!opts.authorised,
-              bruteLogin: !!opts.bruteLogin,
-              credsText: opts.credsText ? String(opts.credsText) : undefined,
-              loginUrl: opts.loginUrl ? String(opts.loginUrl) : undefined,
-              userField: "username",
-              passField: "password",
-              timeoutMs: 900,
-            },
-            r,
-            (msg) => send({ type: "step", msg }),
-          );
-          const meta: Record<string, string | number | boolean> = {
-            target: String(opts.target ?? ""),
-            effort,
-            effortName: effortName(effort),
-            authorised: !!opts.authorised,
-            date: new Date().toISOString(),
-          };
-          send({
-            type: "done",
-            code,
-            text: r.toText(false),
-            md: r.toMarkdown(meta),
-            json: r.toJSON(meta),
-            summary: r.summary,
-            findings: r.findings,
-            counts: r.counts(),
-          });
-        } catch (e) {
-          send({ type: "error", message: String((e as Error)?.message ?? e) });
-        }
-        res.end();
-      });
+              date: new Date().toISOString(),
+            };
+            send({
+              type: "done",
+              code,
+              text: r.toText(false),
+              md: r.toMarkdown(meta),
+              json: r.toJSON(meta),
+              summary: r.summary,
+              findings: r.findings,
+              counts: r.counts(),
+            });
+          } catch (e) {
+            send({ type: "error", message: String((e as Error)?.message ?? e) });
+          }
+          res.end();
+        })
+        .catch(() => { if (!res.headersSent) json(res, 400, { error: "bad request" }); });
       return;
     }
     res.writeHead(404, { "content-type": "text/plain" });
@@ -325,5 +1008,6 @@ export function startUi(port = 8790): void {
   server.listen(port, "0.0.0.0", () => {
     console.log(`LabScope UI running: http://127.0.0.1:${port}`);
     console.log(`On the same phone, open that address in your browser.`);
+    console.log(`Config file: ${configPath()}`);
   });
 }

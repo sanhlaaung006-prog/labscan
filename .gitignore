@@ -1,3 +1,6 @@
 node_modules/
 *.log
 .DS_Store
+
+labscan.config.json
+screenshots/
