@@ -38,6 +38,7 @@ exports.DEFAULT_CONFIG = {
     llmEndpoint: "",
     llmEndpoints: [],
     llmNextIndex: 0,
+    llmMode: "auto",
     proxyMode: "off",
     proxyUrl: "",
     scanMode: "auto",
@@ -106,6 +107,7 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     if (!out.llmEndpoints.length && out.llmEndpoint) {
         out.llmEndpoints = (0, researcher_1.normalizePool)([{ label: "Custom endpoint", url: out.llmEndpoint, enabled: true }]);
     }
+    out.llmMode = (0, researcher_1.normalizeLlmMode)(r.llmMode);
     const lni = parseInt(String(r.llmNextIndex ?? ""), 10);
     if (!Number.isNaN(lni))
         out.llmNextIndex = Math.min(11, Math.max(0, lni));

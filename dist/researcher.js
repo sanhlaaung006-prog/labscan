@@ -40,7 +40,11 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.PRESETS = exports.CANDIDATES = exports.DEFAULT_ENDPOINT = void 0;
+exports.PRESETS = exports.LLM_MODES = exports.CANDIDATES = exports.DEFAULT_ENDPOINT = void 0;
+exports.normalizeLlmMode = normalizeLlmMode;
+exports.llmModeLabel = llmModeLabel;
+exports.resolveLlmMode = resolveLlmMode;
+exports.parseChainPlan = parseChainPlan;
 exports.sanitizeForLlm = sanitizeForLlm;
 exports.buildPrompt = buildPrompt;
 exports.askResearcher = askResearcher;
@@ -59,6 +63,57 @@ exports.CANDIDATES = [
     { id: "pollinations-get", label: "Pollinations Classic (keyless GET)", url: "https://text.pollinations.ai/{prompt}" },
     { id: "pollinations-openai", label: "Pollinations Classic OpenAI lane (keyless POST)", url: "https://text.pollinations.ai/openai/chat/completions" },
 ];
+exports.LLM_MODES = [
+    { id: "auto", label: "Auto all", desc: "LabScope picks per run: leads a full attack chain when exploitable findings exist, otherwise coordinates with the AI + vuln-scans. Recommended." },
+    { id: "lead", label: "Lead attack chain", desc: "The LLM leads: it plans the full chained attack and LabScope executes the matched strikes with its verified primitives (authorised runs only); unmapped steps stay as plan notes." },
+    { id: "coordinate", label: "Coordinate with AI", desc: "The LLM collaborates with LabScope's built-in AI analysis and strikes to build the exploit narrative, judge coverage and suggest follow-ups. Nothing extra is executed." },
+    { id: "scan", label: "Vuln scan only", desc: "Independent vulnerability review only: missed vulnerabilities, false-positive suspects, severity corrections. No attack planning, no execution." },
+];
+function normalizeLlmMode(v) {
+    const s = String(v ?? "").trim().toLowerCase();
+    return s === "lead" || s === "coordinate" || s === "scan" ? s : "auto";
+}
+function llmModeLabel(m) {
+    return exports.LLM_MODES.find((d) => d.id === m)?.label ?? "Auto all";
+}
+/**
+ * Auto-all resolution: with exploitable FAILs (or in Attack mode) the LLM
+ * leads the chain; otherwise it coordinates + vuln-scans, analysis only.
+ */
+function resolveLlmMode(mode, ctx) {
+    const m = normalizeLlmMode(mode);
+    if (m !== "auto")
+        return m;
+    return ctx.failCount > 0 || ctx.isAttack ? "lead" : "coordinate";
+}
+/**
+ * Parse the machine-readable `CHAIN-PLAN` block from a lead-mode reply:
+ * the header line, then numbered (or bulleted) steps until a blank/other
+ * prose line. Returns at most 8 raw step strings.
+ */
+function parseChainPlan(text) {
+    const steps = [];
+    let inBlock = false;
+    for (const raw of text.split(/\r?\n/)) {
+        const line = raw.trim();
+        if (/^[^A-Za-z]{0,4}CHAIN-PLAN\b/i.test(line)) {
+            inBlock = true;
+            continue;
+        }
+        if (!inBlock)
+            continue;
+        const m = line.match(/^(?:\d+\s*[.)]|[-*])\s*(.+)$/);
+        if (m && m[1].trim()) {
+            steps.push(m[1].trim().slice(0, 200));
+            if (steps.length >= 8)
+                break;
+            continue;
+        }
+        if (line && steps.length)
+            break; // prose after the steps ends the block
+    }
+    return steps;
+}
 /** Strip credential values / cloud keys out of anything sent to a public endpoint. */
 function sanitizeForLlm(text) {
     return text
@@ -69,16 +124,44 @@ function sanitizeForLlm(text) {
 }
 /** Build the researcher brief: what LabScope found and what its AI strikes did. */
 function buildPrompt(args) {
+    const eff = (() => {
+        const m = normalizeLlmMode(args.llmMode);
+        return m === "auto" ? "coordinate" : m;
+    })();
     const lines = [];
-    lines.push("You are a security researcher coordinating with LabScope, an authorised lab/CTF scanner that has just finished scanning a target. Analyse ONLY the results below and reply in plain text with these sections:");
-    lines.push("1) WHAT WAS FOUND - one line per serious issue, in plain words.");
-    lines.push("2) HOW AN ATTACKER EXPLOITS IT - concrete attacker steps for each critical/warning finding: what they connect to, what they gain, how findings chain together.");
-    lines.push("3) WHAT LABSCOPE TRIED - judge whether its tests were enough and name any missing checks.");
-    lines.push("4) FIX ORDER - ranked fixes, exploitable FAILs first, then WARN hardening.");
-    lines.push("5) SUGGESTED FOLLOW-UP STRIKES - a short list of extra authorised lab checks worth running next.");
-    lines.push("Be direct and specific. Do not invent findings beyond the list. Secrets have been redacted.");
+    if (eff === "scan") {
+        lines.push("You are an independent vulnerability scanner reviewing LabScope's results line by line for an authorised lab/CTF exercise. Reply in plain text with these sections:");
+        lines.push("1) MISSED VULNERABILITIES - plausible issues LabScope did NOT report, what evidence would confirm each, and the check that proves it.");
+        lines.push("2) FALSE POSITIVE SUSPECTS - findings that look overstated or benign, and why.");
+        lines.push("3) SEVERITY CORRECTIONS - any finding whose FAIL/WARN rating should move, and to what.");
+        lines.push("4) TOP RISKS - the three most important fixes ranked.");
+        lines.push("Vulnerability review ONLY: do NOT plan attacks and do NOT give exploit steps. Be direct and specific. Do not invent findings beyond the list plus clearly-flagged suspicions. Secrets have been redacted.");
+    }
+    else if (eff === "lead") {
+        lines.push("You are the LEAD attack planner coordinating with LabScope, an authorised lab/CTF scanner. LabScope's built-in AI strikes already ran (outcome below); you now plan the FULL chained attack so LabScope can execute it with its verified tooling. Reply in plain text with these sections:");
+        lines.push("1) WHAT WAS FOUND - one line per serious issue, in plain words.");
+        lines.push("2) HOW FINDINGS CHAIN - how an attacker links them into one chain: what they connect to, what each step unlocks, end goal.");
+        lines.push("3) WHAT LABSCOPE TRIED - judge whether its tests were enough and name any missing checks.");
+        lines.push("4) FIX ORDER - ranked fixes, exploitable FAILs first, then WARN hardening.");
+        lines.push("5) CHAIN-PLAN - a numbered attack-chain plan LabScope will execute, one step per line, EXACTLY in this shape:");
+        lines.push("CHAIN-PLAN");
+        lines.push("1. disclosure /.env - read the exposed env file for credentials");
+        lines.push("2. login /login - try the disclosed credentials");
+        lines.push("Use these strike words where they fit: disclosure, login credentials, web payloads (sql injection, xss, traversal), redis, elasticsearch, ftp, smtp, memcached, docker, snmp, axfr zone transfer, tls, takeover. Order steps so each unlocks the next; max 6 steps. LabScope executes only steps it can verify with its own primitives and keeps the rest as manual notes.");
+        lines.push("Be direct and specific. Do not invent findings beyond the list. Secrets have been redacted.");
+    }
+    else {
+        lines.push("You are a security researcher coordinating WITH LabScope's built-in AI analysis, an authorised lab/CTF exercise. Its AI strike outcome is included below; build on it. Analyse ONLY the results below and reply in plain text with these sections:");
+        lines.push("1) WHAT WAS FOUND - one line per serious issue, in plain words.");
+        lines.push("2) HOW AN ATTACKER EXPLOITS IT - concrete attacker steps for each critical/warning finding: what they connect to, what they gain, how findings chain together.");
+        lines.push("3) WHAT LABSCOPE TRIED - judge whether its tests (and AI strikes) were enough and name any missing checks.");
+        lines.push("4) FIX ORDER - ranked fixes, exploitable FAILs first, then WARN hardening.");
+        lines.push("5) SUGGESTED FOLLOW-UP STRIKES - a short list of extra authorised lab checks worth running next.");
+        lines.push("6) MISSED VULNERABILITIES - plausible issues LabScope did not report and the check that would confirm them.");
+        lines.push("Be direct and specific. Do not invent findings beyond the list. Secrets have been redacted.");
+    }
     lines.push("");
-    lines.push(`Target: ${args.targetDisplay} · Mode: ${args.mode} · Effort: ${args.effort}`);
+    lines.push(`Target: ${args.targetDisplay} · Mode: ${args.mode} · Effort: ${args.effort} · LLM role: ${llmModeLabel(eff)}`);
     const fails = args.findings.filter((f) => f.sev === "FAIL");
     const warns = args.findings.filter((f) => f.sev === "WARN");
     lines.push(`Counts: ${fails.length} FAIL · ${warns.length} WARN · ${args.findings.length} total findings`);

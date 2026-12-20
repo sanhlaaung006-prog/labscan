@@ -26,6 +26,8 @@ export class Report {
   researcherText = "";
   researcherEndpoint = "";
   researcherMs = 0;
+  /** Effective LLM mode for the run (auto resolved): lead | coordinate | scan. */
+  researcherMode = "";
 
   add(sev: Sev, section: string, title: string, detail = ""): void {
     this.findings.push({ sev, section, title, detail });

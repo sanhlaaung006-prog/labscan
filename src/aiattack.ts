@@ -317,16 +317,17 @@ export async function runAiAttack(
   r: Report,
   findings: AiFinding[],
   ctx: AiContext,
-  opts: { maxSteps: number; step?: (msg: string) => void },
+  opts: { maxSteps: number; step?: (msg: string) => void; section?: string },
 ): Promise<void> {
+  const sec = opts.section || SEC;
   const failN = findings.filter((f) => f.sev === "FAIL").length;
   const warnN = findings.filter((f) => f.sev === "WARN").length;
   const plan = buildAiPlan(findings, ctx);
   if (!plan.length) {
-    r.info(SEC, "No automated strikes planned", `${failN} fail · ${warnN} warn reviewed — no finding maps to an executable strike; fix FAILs first (manual review)`);
+    r.info(sec, "No automated strikes planned", `${failN} fail · ${warnN} warn reviewed — no finding maps to an executable strike; fix FAILs first (manual review)`);
     return;
   }
-  r.info(SEC, "Multi-attack plan built", `${plan.length} strike(s) from ${failN} fail / ${warnN} warn findings — phases: service strikes → disclosure → web payloads → credentials → TLS/DNS → manual notes`);
+  r.info(sec, "Multi-attack plan built", `${plan.length} strike(s) from ${failN} fail / ${warnN} warn findings — phases: service strikes → disclosure → web payloads → credentials → TLS/DNS → manual notes`);
   const exec = plan.slice(0, Math.max(1, opts.maxSteps));
   let confirmed = 0, partial = 0, resisted = 0, notes = 0;
   for (let i = 0; i < exec.length; i++) {
@@ -344,12 +345,12 @@ export async function runAiAttack(
     else notes++;
     const title = `Strike ${i + 1} — ${s.label}: ${res.outcome}`;
     const detail = `${res.detail} · source ${s.sourceSev}: ${s.sourceTitle}`;
-    if (res.outcome === "confirmed") r.fail(SEC, title, detail);
-    else if (res.outcome === "partial") r.warn(SEC, title, detail);
-    else r.info(SEC, title, detail);
+    if (res.outcome === "confirmed") r.fail(sec, title, detail);
+    else if (res.outcome === "partial") r.warn(sec, title, detail);
+    else r.info(sec, title, detail);
   }
   if (plan.length > exec.length) {
-    r.info(SEC, `${plan.length - exec.length} strike(s) deferred by effort cap`, "raise the effort bar to run the full multi-attack plan");
+    r.info(sec, `${plan.length - exec.length} strike(s) deferred by effort cap`, "raise the effort bar to run the full multi-attack plan");
   }
-  r.info(SEC, "AI multi-attack summary", `confirmed ${confirmed} · partial ${partial} · resisted ${resisted} · manual notes ${notes} — confirmed = exploitable now, fix first`);
+  r.info(sec, "AI multi-attack summary", `confirmed ${confirmed} · partial ${partial} · resisted ${resisted} · manual notes ${notes} — confirmed = exploitable now, fix first`);
 }

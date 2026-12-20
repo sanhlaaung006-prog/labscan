@@ -487,7 +487,7 @@ const HTML = `<!doctype html>
       </div>
       <div class="row">
         <span class="ric">${svg("psychology")}</span>
-        <div><div class="rtitle">LLM researcher</div></div>
+        <div><div class="rtitle">LLM researcher</div><div class="rsub" id="toolLlmMode">Auto all</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="llm" aria-label="Guide: LLM researcher">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolLlm" role="switch" aria-checked="false" aria-label="LLM researcher"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
       </div>
@@ -657,6 +657,14 @@ const HTML = `<!doctype html>
         <div class="rsub">After the scan, a keyless public LLM endpoint independently analyses the findings and how hackers would exploit them. Off by default.</div></div>
         <span class="rsp"><button type="button" class="switch" id="setLlmSwitch" role="switch" aria-checked="false" aria-label="Coordinate with LLM researcher"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
+      <div class="field-lbl">LLM mode</div>
+      <div class="seg small" id="llmModeSeg" role="group" aria-label="LLM mode">
+        <button type="button" class="ripple" data-value="auto"><span class="check-ic">${svg("check", "ic sm")}</span><span>Auto all</span></button>
+        <button type="button" class="ripple" data-value="lead"><span class="check-ic">${svg("check", "ic sm")}</span><span>Lead chain</span></button>
+        <button type="button" class="ripple" data-value="coordinate"><span class="check-ic">${svg("check", "ic sm")}</span><span>Coordinate</span></button>
+        <button type="button" class="ripple" data-value="scan"><span class="check-ic">${svg("check", "ic sm")}</span><span>Vuln scan</span></button>
+      </div>
+      <p class="support" id="llmModeDesc" style="margin-top:6px"></p>
       <div class="field-lbl">Endpoints &amp; keys \u2014 auto-rotate (empty pool = built-in Pollinations Classic)</div>
       <div id="llmPoolList"></div>
       <div class="field-lbl" style="margin-top:12px">Add endpoint \u2014 tap a preset or type your own</div>
@@ -749,7 +757,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", llmEndpoints:[], llmNextIndex:0, proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", llmEndpoints:[], llmNextIndex:0, llmMode:"auto", proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -792,6 +800,7 @@ function sanitize(raw, base){
     o.llmEndpoints = [{ id:"legacy", label:"Custom endpoint", url: raw.llmEndpoint.trim().slice(0, 400), apiKey:"", model:"", enabled:true }];
   }
   var lni = parseInt(raw.llmNextIndex, 10); if (!isNaN(lni)) o.llmNextIndex = Math.min(11, Math.max(0, lni));
+  if (["auto","lead","coordinate","scan"].indexOf(raw.llmMode) >= 0) o.llmMode = raw.llmMode;
   if (typeof raw.llmEndpoint === "string") o.llmEndpoint = raw.llmEndpoint.trim().slice(0,400);
   var lma2 = parseInt(raw.labLoginMaxAttempts, 10); if (!isNaN(lma2)) o.labLoginMaxAttempts = Math.min(250, Math.max(10, lma2));
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
@@ -1068,7 +1077,7 @@ function startScan(){
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
-    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, llmResearch: settings.llmResearch, llmEndpoints: settings.llmEndpoints, llmNextIndex: settings.llmNextIndex || 0, llmEndpoint: settings.llmEndpoint, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
+    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, llmResearch: settings.llmResearch, llmMode: settings.llmMode || "auto", llmEndpoints: settings.llmEndpoints, llmNextIndex: settings.llmNextIndex || 0, llmEndpoint: settings.llmEndpoint, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
     mode: state.mode,
     dohUrl: settings.dohUrl,
     labLoginMax: settings.labLoginMaxAttempts,
@@ -1172,7 +1181,8 @@ function aiCard(ev){
     ["Attack plan", "Built the strike plan from your imported report and aimed probes at its ports/findings first."],
     ["Attack import", "Parsed the imported vulnerability report into targeted strikes."],
     ["Anonymity", "Applied the configured proxy/Tor cover to the scan traffic."],
-    ["LLM researcher", "Coordinated with a keyless LLM researcher endpoint for independent exploit analysis."]
+    ["LLM researcher", "Coordinated with a keyless LLM researcher endpoint for independent exploit analysis."],
+    ["LLM attack chain", "Executed the researcher-planned CHAIN-PLAN steps with verified LabScope strikes (lead/auto mode)."]
   ];
   var sections = {};
   findings.forEach(function(f){ sections[f.section] = true; });
@@ -1201,7 +1211,8 @@ function aiCard(ev){
     html += "</ul>";
   }
   if (ev.researcher){
-    html += '<div class="lbl" style="margin-top:14px">LLM researcher coordination</div>';
+    var llmModeLbl = { lead:"Lead attack chain", coordinate:"Coordinate with AI", scan:"Vuln scan only", auto:"Auto all" }[ev.researcherMode || ""] || "";
+    html += '<div class="lbl" style="margin-top:14px">LLM researcher coordination' + (llmModeLbl ? " \u2014 " + llmModeLbl : "") + '</div>';
     html += '<p class="support">' + esc(ev.researcherEndpoint || "") + " \u00b7 " + ((ev.researcherMs || 0) / 1000).toFixed(1) + "s \u2014 independent analysis from the keyless endpoint (secrets redacted before sending).</p>";
     html += '<pre class="raw" style="max-height:340px;overflow:auto;white-space:pre-wrap">' + esc(ev.researcher) + "</pre>";
   }
@@ -1300,6 +1311,7 @@ function applySettingsUI(){
   paintSwitch($("toolAiAttack"), settings.aiAttack);
   paintSwitch($("toolLlm"), settings.llmResearch);
   paintSwitch($("setLlmSwitch"), settings.llmResearch);
+  updateLlmModeUI();
   renderLlmPool();
   renderLlmPresets();
   paintSeg("proxyModeSeg", settings.proxyMode);
@@ -1338,6 +1350,7 @@ bindSeg("defaultEffortSeg", function(v){
 });
 bindSeg("proxyModeSeg", function(v){ settings.proxyMode = v; saveSettings(); });
 bindSeg("defaultModeSeg", function(v){ setMode(v, true); });
+bindSeg("llmModeSeg", function(v){ settings.llmMode = v; updateLlmModeUI(); saveSettings(); });
 $("setDohUrl").addEventListener("input", function(){ settings.dohUrl = this.value.trim(); saveSettings(); });
 var LLM_PRESETS = [
   { id:"pollinations-get", label:"Pollinations GET", url:"https://text.pollinations.ai/{prompt}", model:"", keyless:true, hint:"No key \u00b7 ~1 req/45s" },
@@ -1348,6 +1361,18 @@ var LLM_PRESETS = [
   { id:"openai", label:"OpenAI", url:"https://api.openai.com/v1/chat/completions", model:"gpt-4o-mini", keyless:false, hint:"Paid key: platform.openai.com" }
 ];
 function maskKey(k){ if (!k) return "keyless"; return k.length <= 8 ? "\u2022\u2022\u2022\u2022" : "\u2022\u2022\u2022\u2022" + k.slice(-4); }
+var LLM_MODE_DESC = {
+  auto: "Auto all \u2014 LabScope picks per run: leads a full attack chain when exploitable findings exist (Attack mode included); otherwise coordinates with the AI and vuln-scans.",
+  lead: "Lead attack chain \u2014 the LLM plans the full chained attack (CHAIN-PLAN) and LabScope executes the matched strikes with verified primitives on authorised runs (Max/Attack); unmapped steps stay as plan notes.",
+  coordinate: "Coordinate with AI \u2014 the LLM collaborates with LabScope's built-in AI analysis and strikes: exploit narrative, coverage check, follow-ups. Nothing extra is executed.",
+  scan: "Vuln scan only \u2014 independent vulnerability review: missed vulnerabilities, false-positive suspects, severity corrections. No attack planning, no execution."
+};
+var LLM_MODE_SHORT = { auto:"Auto all", lead:"Lead attack chain", coordinate:"Coordinate with AI", scan:"Vuln scan only" };
+function updateLlmModeUI(){
+  paintSeg("llmModeSeg", settings.llmMode || "auto");
+  var d = $("llmModeDesc"); if (d) d.textContent = LLM_MODE_DESC[settings.llmMode || "auto"] || LLM_MODE_DESC.auto;
+  var t = $("toolLlmMode"); if (t) t.textContent = LLM_MODE_SHORT[settings.llmMode || "auto"] || "Auto all";
+}
 function renderLlmPool(){
   var host = $("llmPoolList"); if (!host) return;
   var pool = settings.llmEndpoints || [];
@@ -1586,7 +1611,7 @@ var GUIDES = {
   reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' },
   aiattack: { title: "AI multi-planned attacking", body: '<ul class="ai-actions"><li><b>Last stage:</b> after recon, vulnerability tests, brute force and RE have collected every finding, the AI reads all FAIL/WARN results and builds one prioritised multistep attack plan.</li><li>It then executes the plan with the LabScope tools: unauthenticated service strikes (Redis, Elasticsearch, FTP, SMTP, Memcached, Docker API), sensitive-file disclosure grabs (.env, .git, SQL dumps), active web payloads (SQLi, XSS, LFI, SSRF probes), a credential chain (secrets leaked in files are fed into the login strike), TLS verification and dangling-DNS checks.</li><li>Confirmed strikes become FAIL findings \u2014 that weakness is exploitable right now. Resisted strikes stay INFO evidence the target held this run.</li><li>Runs at Max effort in Auto mode, or any effort in Attack mode, behind the authorised confirmation. The number of strikes scales with the effort bar.</li></ul>' },
   severity: { title: "What FAIL / WARN / PASS mean", body: '<ul class="ai-actions"><li><b style="color:var(--error)">FAIL \u2014 critical, exploitable.</b> A confirmed weakness an attacker can use right now: open database, working default credentials, readable secrets. Fix these first.</li><li><b style="color:var(--warn)">WARN \u2014 must change security settings.</b> Not directly exploitable on its own, but a real misconfiguration. Attackers chain WARNs together (weak TLS + missing headers + version leak) into a breach \u2014 harden them, do not ignore them.</li><li><b style="color:var(--pass)">PASS (green) \u2014 safe.</b> That check passed. No action needed.</li><li><b>INFO \u2014 observation.</b> Context only: ports seen, banners, timings. No action by itself.</li><li>Rule of thumb: <b>FAIL = fix today \u00b7 WARN = fix this week \u00b7 PASS = leave it \u00b7 INFO = know it.</b></li></ul>' },
-  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>Endpoint pool + rotation:</b> Settings \u2192 AI researcher holds up to 12 endpoints (URL, optional API key, optional model). Each run starts at a rotating position; if an endpoint fails or is rate-limited, LabScope silently tries the next \u2014 a warning appears only if every endpoint fails.</li><li><b>Keyless lanes shipped:</b> Pollinations Classic GET and its OpenAI-compatible POST lane need no key (brief rate limits). <b>Find keyless endpoints</b> probes them from this device and auto-adds the live ones.</li><li><b>Bring your own free keys:</b> presets for OpenRouter (openrouter/free), Gemini AI Studio (gemini-3.8-flash), Groq and OpenAI prefill the form \u2014 paste your key and press Add. Keys live only in this device config file.</li><li><b>Coordination:</b> the prompt carries the findings plus what the AI strikes confirmed/resisted; replies land in the LLM researcher findings and the Smart AI card.</li><li><b>Privacy:</b> credential values/cloud keys are redacted from findings before sending; requests honour proxy mode.</li></ul>' }
+  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>LLM modes:</b> <b>Auto all</b> resolves per run \u2014 it leads the full attack chain when exploitable FAILs or Attack mode are present, otherwise coordinates + vuln-scans. <b>Lead attack chain</b>: the LLM returns a numbered CHAIN-PLAN and LabScope executes the matched steps with its verified strike primitives (authorised Max/Attack runs only; unmapped steps become manual notes \u2014 the LLM never runs free-form commands). <b>Coordinate with AI</b>: collaborates with the built-in AI strikes \u2014 exploit narrative, coverage judgement, follow-up ideas; nothing extra executes. <b>Vuln scan only</b>: missed vulnerabilities, false positives, severity corrections \u2014 no attack planning.</li><li><b>Endpoint pool + rotation:</b> Settings \u2192 AI researcher holds up to 12 endpoints (URL, optional API key, optional model). Each run starts at a rotating position; if an endpoint fails or is rate-limited, LabScope silently tries the next \u2014 a warning appears only if every endpoint fails.</li><li><b>Keyless lanes shipped:</b> Pollinations Classic GET and its OpenAI-compatible POST lane need no key (brief rate limits). <b>Find keyless endpoints</b> probes them from this device and auto-adds the live ones.</li><li><b>Bring your own free keys:</b> presets for OpenRouter (openrouter/free), Gemini AI Studio (gemini-3.8-flash), Groq and OpenAI prefill the form \u2014 paste your key and press Add. Keys live only in this device config file.</li><li><b>Coordination:</b> the prompt carries the findings plus what the AI strikes confirmed/resisted; replies land in the LLM researcher findings and the Smart AI card.</li><li><b>Privacy:</b> credential values/cloud keys are redacted from findings before sending; requests honour proxy mode.</li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -1943,6 +1968,7 @@ function startUi(port = 8790) {
                         llmEndpoint: str(opts.llmEndpoint, 400, "") || cfg.llmEndpoint || undefined,
                         llmEndpoints: (() => { const pv = researcher.normalizePool(opts.llmEndpoints); return pv.length ? pv : cfg.llmEndpoints; })(),
                         llmNextIndex: (() => { const v = parseInt(String(opts.llmNextIndex ?? cfg.llmNextIndex), 10); return Number.isNaN(v) ? 0 : Math.min(11, Math.max(0, v)); })(),
+                        llmMode: researcher.normalizeLlmMode(opts.llmMode ?? cfg.llmMode),
                         proxyMode: pxMode,
                         proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
                         mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",
@@ -1969,6 +1995,7 @@ function startUi(port = 8790) {
                         researcher: r.researcherText || "",
                         researcherEndpoint: r.researcherEndpoint || "",
                         researcherMs: r.researcherMs || 0,
+                        researcherMode: r.researcherMode || "",
                     });
                 }
                 catch (e) {

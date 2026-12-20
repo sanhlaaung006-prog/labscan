@@ -764,7 +764,11 @@ async function runScan(opts, r, step) {
     }
     // ---- LLM researcher coordination: rotating endpoint pool, silent failover ----
     if (opts.llmResearch) {
-        step("LLM researcher: building redacted brief for the endpoint pool");
+        const effLlmMode = researcher.resolveLlmMode(opts.llmMode, {
+            failCount: r.findings.filter((f) => f.sev === "FAIL").length,
+            isAttack,
+        });
+        step(`LLM researcher (${researcher.llmModeLabel(effLlmMode)}): building redacted brief for the endpoint pool`);
         let pool = researcher.normalizePool(opts.llmEndpoints);
         if (!pool.length && (opts.llmEndpoint || "").trim()) {
             pool = researcher.normalizePool([{ label: "Custom endpoint", url: opts.llmEndpoint, enabled: true }]);
@@ -777,7 +781,7 @@ async function runScan(opts, r, step) {
             .map((f) => f.detail)[0] || "";
         const prompt = researcher.buildPrompt({
             targetDisplay: target.display, mode: isAttack ? "attack" : "auto", effort: opts.effort,
-            findings: r.findings, aiSummary: aiSummaryLine,
+            findings: r.findings, aiSummary: aiSummaryLine, llmMode: effLlmMode,
         });
         const reply = await researcher.askPool(pool, prompt, {
             timeoutMs: 60_000, perAttemptMs: 22_000, maxAttempts: Math.min(4, pool.length),
@@ -789,9 +793,78 @@ async function runScan(opts, r, step) {
             r.researcherText = reply.text;
             r.researcherEndpoint = `${used.label} — ${used.url}`;
             r.researcherMs = reply.ms;
+            r.researcherMode = effLlmMode;
             const lines = reply.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 14);
-            r.info("LLM researcher", `Researcher analysis received (${(reply.ms / 1000).toFixed(1)}s via ${used.label})`, (lines[0] || "full text in Smart AI analysis").slice(0, 240));
+            r.info("LLM researcher", `Researcher analysis received \u2014 ${researcher.llmModeLabel(effLlmMode)} (${(reply.ms / 1000).toFixed(1)}s via ${used.label})`, (lines[0] || "full text in Smart AI analysis").slice(0, 240));
             lines.slice(1).forEach((l, i) => r.info("LLM researcher", `Researcher note ${i + 1}`, l.slice(0, 300)));
+            // Lead / Auto-all: LabScope executes the LLM-planned chain with its own
+            // verified strike primitives (built-in planner maps each step; the LLM
+            // never runs free-form commands). Authorised runs only.
+            if (effLlmMode === "lead") {
+                const chainSteps = researcher.parseChainPlan(reply.text).slice(0, 6);
+                if (chainSteps.length) {
+                    r.info("LLM attack chain", `Chain plan received (${chainSteps.length} step(s))`, chainSteps.join(" \u2192 ").slice(0, 600));
+                    if (opts.authorised) {
+                        step("LLM attack chain: executing researcher-planned strikes with verified LabScope primitives");
+                        const toksFor = (st) => {
+                            const toks = [];
+                            if (/env|secret|disclos|backup|\.git|wp-config|phpinfo|actuator/i.test(st))
+                                toks.push("exposed disclosure .env backup");
+                            if (/login|credential|password|sign[- ]?in|\bauth\b/i.test(st))
+                                toks.push("login credential default password");
+                            if (/sql|xss|traversal|lfi|ssrf|injection|upload|redirect/i.test(st))
+                                toks.push("sql injection xss traversal file inclusion");
+                            const svc = st.match(/redis|elasticsearch|ftp|smtp|memcached|docker|snmp|axfr|zone transfer/gi);
+                            if (svc)
+                                toks.push(svc.join(" "));
+                            if (/tls|ssl|certificate/i.test(st))
+                                toks.push("tls ssl certificate");
+                            if (/takeover|dangling/i.test(st))
+                                toks.push("subdomain takeover dangling");
+                            return toks.length ? ` [${toks.join(" ")}]` : "";
+                        };
+                        const synth = chainSteps.map((st, i) => ({
+                            sev: "WARN", section: "LLM attack chain",
+                            title: `LLM step ${i + 1}: ${st.slice(0, 90)}`,
+                            detail: `${st}${toksFor(st)}`,
+                        }));
+                        let chainCreds = wordlists_1.CREDS_DEFAULT;
+                        if (opts.credsText) {
+                            const parsed = parseCredsText(opts.credsText);
+                            if (parsed.length)
+                                chainCreds = parsed;
+                        }
+                        let chainTlsPort = null;
+                        if (baseUrl && baseUrl.startsWith("https")) {
+                            try {
+                                const u = new URL(baseUrl);
+                                chainTlsPort = u.port ? parseInt(u.port, 10) : 443;
+                            }
+                            catch {
+                                chainTlsPort = 443;
+                            }
+                        }
+                        await aiattack.runAiAttack(r, synth, {
+                            host: target.host, ip, isIp: !!target.isIp,
+                            openPorts: facts.openPorts.map((o) => o.port),
+                            baseUrl, tlsPort: chainTlsPort,
+                            loginForm: facts.discoveredLogin
+                                ? { url: facts.discoveredLogin.url, userField: facts.discoveredLogin.userField, passField: facts.discoveredLogin.passField }
+                                : null,
+                            creds: chainCreds,
+                            maxLoginAttempts: opts.labLoginMax ?? 250,
+                            subs: facts.subsFound ?? [],
+                            extraCreds: [],
+                        }, { maxSteps: 6, step, section: "LLM attack chain" });
+                    }
+                    else {
+                        r.info("LLM attack chain", "Chain execution skipped \u2014 confirmation required", "re-run authorised (Max in Auto \u00b7 Attack mode) to execute the LLM-planned strikes with verified primitives; the plan is in the researcher notes above");
+                    }
+                }
+                else {
+                    r.info("LLM attack chain", "No machine-readable CHAIN-PLAN block parsed", "the researcher's reply is kept as analysis only \u2014 in lead mode ask for a CHAIN-PLAN block to drive execution");
+                }
+            }
             // Advance the saved rotation cursor so the next run starts on the following endpoint.
             try {
                 const cfgNow = (0, config_1.loadConfig)();

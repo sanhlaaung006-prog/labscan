@@ -9,6 +9,7 @@ const report_1 = require("./report");
 const scan_1 = require("./scan");
 const ui_1 = require("./ui");
 const config_1 = require("./config");
+const researcher_1 = require("./researcher");
 const reverse_1 = require("./reverse");
 const proxy_1 = require("./proxy");
 const importer_1 = require("./importer");
@@ -56,6 +57,10 @@ function usage() {
         "  --lab-login-max <n>   cap lab-login attempts per run, 10-250 (or config)",
         "  --llm                 coordinate with a keyless LLM researcher endpoint after the scan",
         "  --llm-url <tpl>       keyless LLM endpoint, {prompt} GET template or .../chat/completions (or config)",
+        "  --llm-mode <m>        auto|lead|coordinate|scan LLM task (default auto from config):",
+        "                        auto=all (lead when FAILs/Attack, else coordinate) \u00b7 lead=LLM plans the",
+        "                        attack chain, LabScope executes matched strikes (needs --authorised)",
+        "                        coordinate=collaborate with the built-in AI \u00b7 scan=vuln review only",
         "  CONFIG                labscan.config.json in the working directory (or",
         "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
         "  -h, --help            this help",
@@ -76,7 +81,7 @@ function parseArgs(argv) {
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
         exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
         reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
-        dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint,
+        dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode,
         ui: false, uiPort: 8790,
     };
     for (let i = 0; i < argv.length; i++) {
@@ -115,6 +120,16 @@ function parseArgs(argv) {
             case "--llm-url":
                 a.llmEndpoint = next();
                 break;
+            case "--llm-mode": {
+                const v = next().trim().toLowerCase();
+                if (!["auto", "lead", "coordinate", "scan"].includes(v)) {
+                    console.error(`invalid --llm-mode: ${v} (auto|lead|coordinate|scan)`);
+                    process.exit(2);
+                }
+                a.llmMode = v;
+                a.llmResearch = true;
+                break;
+            }
             case "--creds":
                 a.credsFile = next();
                 break;
@@ -247,6 +262,15 @@ function parseArgs(argv) {
                 }
                 else if (arg.startsWith("--llm-url=")) {
                     a.llmEndpoint = arg.slice(10);
+                }
+                else if (arg.startsWith("--llm-mode=")) {
+                    const v = arg.slice(11).trim().toLowerCase();
+                    if (!["auto", "lead", "coordinate", "scan"].includes(v)) {
+                        console.error(`invalid --llm-mode: ${v} (auto|lead|coordinate|scan)`);
+                        process.exit(2);
+                    }
+                    a.llmMode = v;
+                    a.llmResearch = true;
                 }
                 else if (arg.startsWith("--mode=")) {
                     a.mode = arg.slice(7);
@@ -403,6 +427,7 @@ async function main() {
         llmEndpoint: args.llmEndpoint || undefined,
         llmEndpoints: cfg.llmEndpoints,
         llmNextIndex: cfg.llmNextIndex,
+        llmMode: (0, researcher_1.normalizeLlmMode)(args.llmMode),
     };
     const t0 = Date.now();
     const r = new report_1.Report();
@@ -410,7 +435,7 @@ async function main() {
     const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
     console.log(r.toText(color));
     if (r.researcherText) {
-        console.log(`\n== LLM researcher (keyless endpoint ${r.researcherEndpoint}, ${(r.researcherMs / 1000).toFixed(1)}s) ==`);
+        console.log(`\n== LLM researcher (${(0, researcher_1.llmModeLabel)((0, researcher_1.normalizeLlmMode)(r.researcherMode || args.llmMode))} \u00b7 keyless endpoint ${r.researcherEndpoint}, ${(r.researcherMs / 1000).toFixed(1)}s) ==`);
         console.log(r.researcherText);
     }
     const t = (0, scan_1.parseTarget)(args.target);

@@ -527,3 +527,33 @@ URL, optional API key and optional model, plus an enable toggle:
   masked (••••last4) in the pool list. Legacy single `llmEndpoint`
   configs migrate into the pool automatically; an empty pool falls back
   to the built-in Pollinations Classic entry.
+
+## v13 — LLM modes: lead the chain, coordinate with the AI, vuln-scan, or auto-all
+
+Settings → *AI researcher (LLM)* gains an **LLM mode** segmented control
+(config `llmMode`, CLI `--llm-mode auto|lead|coordinate|scan`;
+`--llm-mode` also enables the researcher). The Tools tile shows the
+active mode under *LLM researcher*.
+
+- **Auto all** (default) — LabScope resolves per run: with exploitable
+  FAILs or in Attack mode the LLM **leads** the chain; otherwise it
+  **coordinates** with the built-in AI (plus a missed-vulns section).
+- **Lead attack chain** — the LLM is planner-in-chief: it returns a
+  numbered `CHAIN-PLAN` block, and LabScope executes the matched steps
+  with its own verified strike primitives (disclosure → credential
+  chaining included) under a new *LLM attack chain* report section.
+  Execution requires an authorised run (Max in Auto · Attack mode);
+  otherwise the plan is kept as notes. Steps LabScope cannot map to a
+  verified primitive become manual notes — the LLM never runs free-form
+  commands. Withbuilt-in AI attack disabled, lead mode still strikes.
+- **Coordinate with AI** — the pre-v13 behaviour, collaborating with
+  LabScope's AI strike outcome: exploit narrative, coverage judgement,
+  follow-up strikes (text only, nothing extra executes).
+- **Vuln scan only** — independent vulnerability review: missed
+  vulnerabilities, false-positive suspects, severity corrections, top
+  risks. No attack planning.
+
+The effective mode is printed in the researcher findings, the Smart AI
+card header ("LLM researcher coordination — Lead attack chain", …), and
+the CLI `== LLM researcher (…)` section. All modes keep v12's rotating
+pool, silent failover and secret redaction.
