@@ -503,7 +503,7 @@ const HTML = `<!doctype html>
       <div class="field-lbl">Custom proxy URL (SOCKS5 or HTTP CONNECT)</div>
       <div class="textfield small-field"><span class="lead">${svg("dns", "ic sm")}</span>
         <input id="setProxyUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="socks5://127.0.0.1:1080 or http://host:8080"></div>
-      <p class="support">HTTP, TLS, port probes and WHOIS tunnel through the proxy. DNS lookups stay on this device, so for full cover also run an OS-level VPN. Every report states which mode was effective.</p>
+      <p class="support">HTTP, TLS, port probes, WHOIS and DNS lookups (encrypted DNS-over-HTTPS, through the proxy) tunnel through it. Raw UDP packet probes stay direct — add an OS-level VPN for total cover. Every report states which mode was effective.</p>
     </div>
 
     <div class="card">

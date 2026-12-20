@@ -34,11 +34,61 @@ async function mapLimit(items, limit, fn) {
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()));
     return out;
 }
+// ---------------- subdomains ----------------
+/** Proxy-aware resolvers: with anonymity on, DNS goes via DoH through the
+ *  tunnel instead of leaking to the local resolver. Transport failures fall
+ *  back to the system resolver; genuine NXDOMAIN (empty DoH answer) throws
+ *  like dns.* does, so callers' try/catch flow is unchanged. */
+async function resolve4Aware(host) {
+    if ((0, net_1.getProxyUrl)()) {
+        try {
+            const r = (await (0, net_1.dohResolve)(host, "A"));
+            if (r.length)
+                return r;
+            throw new Error("ENOTFOUND");
+        }
+        catch (e) {
+            if (e?.message === "ENOTFOUND")
+                throw e;
+        }
+    }
+    return node_dns_1.promises.resolve4(host);
+}
+async function resolve6Aware(host) {
+    if ((0, net_1.getProxyUrl)()) {
+        try {
+            const r = (await (0, net_1.dohResolve)(host, "AAAA"));
+            if (r.length)
+                return r;
+            throw new Error("ENOTFOUND");
+        }
+        catch (e) {
+            if (e?.message === "ENOTFOUND")
+                throw e;
+        }
+    }
+    return node_dns_1.promises.resolve6(host);
+}
+async function resolveNsAware(host) {
+    if ((0, net_1.getProxyUrl)()) {
+        try {
+            const r = (await (0, net_1.dohResolve)(host, "NS"));
+            if (r.length)
+                return r;
+            throw new Error("ENOTFOUND");
+        }
+        catch (e) {
+            if (e?.message === "ENOTFOUND")
+                throw e;
+        }
+    }
+    return node_dns_1.promises.resolveNs(host);
+}
 async function bruteSubdomains(domain, words, concurrency = 40) {
     let wildcard = false;
     try {
         const probe = `zz${Math.random().toString(36).slice(2, 10)}.${domain}`;
-        await node_dns_1.promises.resolve4(probe);
+        await resolve4Aware(probe);
         wildcard = true;
     }
     catch { /* no wildcard */ }
@@ -46,14 +96,14 @@ async function bruteSubdomains(domain, words, concurrency = 40) {
     await mapLimit(words, concurrency, async (w) => {
         const host = `${w}.${domain}`;
         try {
-            const ips = await node_dns_1.promises.resolve4(host);
+            const ips = await resolve4Aware(host);
             if (ips.length)
                 found.push({ host, ips });
             return;
         }
         catch { /* try v6 */ }
         try {
-            const ips6 = await node_dns_1.promises.resolve6(host);
+            const ips6 = await resolve6Aware(host);
             if (ips6.length)
                 found.push({ host, ips: ips6 });
         }
@@ -418,13 +468,13 @@ async function checkDockerApi(host, port = 2375) {
  */
 async function checkZoneTransfer(domain) {
     try {
-        const nss = await node_dns_1.promises.resolveNs(domain);
+        const nss = await resolveNsAware(domain);
         if (!nss.length)
             return { found: false, detail: "no NS records" };
         const nsHost = nss[0].replace(/\.$/, "");
         let server = nsHost;
         try {
-            const ips = await node_dns_1.promises.resolve4(nsHost);
+            const ips = await resolve4Aware(nsHost);
             if (ips.length)
                 server = ips[0];
         }

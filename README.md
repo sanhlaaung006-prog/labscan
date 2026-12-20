@@ -283,9 +283,10 @@ the proxy up automatically:
 All HTTP fetches (recon, fingerprint, exposure/smart/active probes, path &
 login brute force), TCP/TLS port probes, TLS audits and WHOIS tunnel through
 it (`connectViaProxy` SOCKS5/HTTP-CONNECT handshakes underpin `proxyFetch`
-and every probe). Two honest limits: DNS resolution and the raw UDP packet
-probes stay on the device's direct path — for full cover (DNS included) run
-an OS-level VPN alongside. And if the proxy cannot start, the report says so
+and every probe). One honest limit remains: the raw UDP packet
+probes stay on the device's direct path — for total cover run an OS-level
+VPN alongside. (DNS itself resolves through the proxy via encrypted
+DNS-over-HTTPS — see v7.1 below.) And if the proxy cannot start, the report says so
 loudly — `Proxy failed — running direct` — instead of silently scanning
 uncovered. When active, the effective proxy (credentials masked) is logged.
 
@@ -341,3 +342,20 @@ identically on mobile (Termux/Android) and PC (one Node codebase):
 Same config file, same flags, same report on phone and desktop; device
 capabilities (root, tor/ssh/nmap in PATH) only add extras, never gate the
 core techniques.
+
+### v7.1 refinements
+
+- **DNS through the proxy (DoH).** With anonymity on, DNS no longer leaks
+  to the local resolver: target resolution (A/AAAA/CNAME/MX/NS/TXT/PTR),
+  `lookupAll`, subdomain brute force and AXFR NS lookups all resolve via
+  DNS-over-HTTPS *through the tunnel* (`dohResolve` in `net.ts`; default
+  endpoint `https://dns.google/resolve`, override with `LABSCAN_DOH_URL`
+  for a self-hosted resolver). DoH transport failures fall back to the
+  system resolver; the raw UDP packet probes remain the one direct path.
+- **`--analyze-url <url>`.** Reverse-engineering triage of a remote sample
+  without downloading it by hand; honours `--proxy-mode`/`--proxy-url`/
+  `--tor` (and says so on stderr if the proxy fails). Same decisive
+  verdict and exit codes as `--analyze` (1 = high-interest, 0 = routine).
+- **Timing.** Every report now ends with a Timing section — total scan
+  seconds at the chosen effort — so the speed-vs-depth tradeoff of the
+  effort bar is visible live-to-live.

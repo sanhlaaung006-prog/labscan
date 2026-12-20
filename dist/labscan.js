@@ -10,6 +10,7 @@ const scan_1 = require("./scan");
 const ui_1 = require("./ui");
 const config_1 = require("./config");
 const reverse_1 = require("./reverse");
+const proxy_1 = require("./proxy");
 const node_path_1 = require("node:path");
 function usage() {
     return [
@@ -47,6 +48,7 @@ function usage() {
         "  --tor                 shortcut for --proxy-mode tor-auto",
         "  --no-reverse          skip automated RE triage of artifacts (or config)",
         "  --analyze <file>      reverse-engineering triage of a local file, then exit",
+        "  --analyze-url <url>   RE triage of a remote sample (honours proxy flags)",
         "  CONFIG                labscan.config.json in the working directory (or",
         "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
         "  -h, --help            this help",
@@ -180,6 +182,9 @@ function parseArgs(argv) {
             case "--analyze":
                 a.analyzeFile = next();
                 break;
+            case "--analyze-url":
+                a.analyzeUrl = next();
+                break;
             case "--no-udp":
                 a.udp = false;
                 break;
@@ -202,6 +207,9 @@ function parseArgs(argv) {
                         a.effort = Number.isNaN(ev) ? a.effort : Math.round(Math.min(3, Math.max(1, ev)) * 100) / 100;
                     }
                 }
+                else if (arg.startsWith("--analyze-url=")) {
+                    a.analyzeUrl = arg.slice(14);
+                }
                 else if (arg.startsWith("--analyze=")) {
                     a.analyzeFile = arg.slice(10);
                 }
@@ -219,6 +227,32 @@ function parseArgs(argv) {
         }
     }
     return a;
+}
+function printReAnalysis(a, jsonFile) {
+    console.log(`Reverse engineering triage — ${a.name}`);
+    console.log(`Format: ${a.format} · ${a.size} bytes · sha256 ${a.sha256}`);
+    console.log(`Entropy: ${a.entropy.toFixed(2)} · Strings: ${a.stringsCount}`);
+    if (a.entries.length)
+        console.log(`Entries (${a.entries.length}): ${a.entries.slice(0, 12).join(", ")}`);
+    if (a.permissions.length)
+        console.log(`Permissions: ${a.permissions.join(", ")}`);
+    if (a.indicators.urls.length)
+        console.log(`URLs: ${a.indicators.urls.join(" \u00b7 ")}`);
+    if (a.indicators.ips.length)
+        console.log(`IPs: ${a.indicators.ips.join(", ")}`);
+    if (a.indicators.emails.length)
+        console.log(`Emails: ${a.indicators.emails.join(", ")}`);
+    if (a.indicators.secrets.length)
+        console.log(`Secret indicators: ${a.indicators.secrets.join(" \u00b7 ")}`);
+    if (a.indicators.suspicious.length)
+        console.log(`Capability strings: ${a.indicators.suspicious.join(" \u00b7 ")}`);
+    for (const n of a.notes)
+        console.log(`Note: ${n}`);
+    console.log(`Verdict: ${a.verdict}`);
+    if (jsonFile) {
+        (0, node_fs_1.writeFileSync)(jsonFile, JSON.stringify(a, null, 2));
+        console.error(`\u25b8 JSON: ${jsonFile}`);
+    }
 }
 async function main() {
     const args = parseArgs(process.argv.slice(2));
@@ -240,30 +274,26 @@ async function main() {
             process.exit(2);
         }
         const a = (0, reverse_1.analyzeBuffer)(buf, (0, node_path_1.basename)(args.analyzeFile));
-        console.log(`Reverse engineering triage — ${a.name}`);
-        console.log(`Format: ${a.format} · ${a.size} bytes · sha256 ${a.sha256}`);
-        console.log(`Entropy: ${a.entropy.toFixed(2)} · Strings: ${a.stringsCount}`);
-        if (a.entries.length)
-            console.log(`Entries (${a.entries.length}): ${a.entries.slice(0, 12).join(", ")}`);
-        if (a.permissions.length)
-            console.log(`Permissions: ${a.permissions.join(", ")}`);
-        if (a.indicators.urls.length)
-            console.log(`URLs: ${a.indicators.urls.join(" · ")}`);
-        if (a.indicators.ips.length)
-            console.log(`IPs: ${a.indicators.ips.join(", ")}`);
-        if (a.indicators.emails.length)
-            console.log(`Emails: ${a.indicators.emails.join(", ")}`);
-        if (a.indicators.secrets.length)
-            console.log(`Secret indicators: ${a.indicators.secrets.join(" · ")}`);
-        if (a.indicators.suspicious.length)
-            console.log(`Capability strings: ${a.indicators.suspicious.join(" · ")}`);
-        for (const n of a.notes)
-            console.log(`Note: ${n}`);
-        console.log(`Verdict: ${a.verdict}`);
-        if (args.json) {
-            (0, node_fs_1.writeFileSync)(args.json, JSON.stringify(a, null, 2));
-            console.error(`▸ JSON: ${args.json}`);
+        printReAnalysis(a, args.json);
+        process.exit(a.highInterest ? 1 : 0);
+    }
+    if (args.analyzeUrl) {
+        const pm = (["off", "custom", "tor-auto"].includes(args.proxyMode) ? args.proxyMode : "off");
+        if (pm !== "off") {
+            const px = await (0, proxy_1.ensureProxy)({ mode: pm, url: args.proxyUrl || undefined });
+            console.error(px.ok ? `▸ proxy: ${px.detail}` : `▸ proxy failed — running direct: ${px.detail}`);
         }
+        let a;
+        try {
+            const u = new URL(args.analyzeUrl);
+            const nm = u.pathname.split("/").filter(Boolean).pop() || "remote-sample";
+            a = await (0, reverse_1.analyzeUrlSample)(args.analyzeUrl, nm);
+        }
+        catch (e) {
+            console.error(`cannot fetch --analyze-url ${args.analyzeUrl}: ${e?.message ?? e}`);
+            process.exit(2);
+        }
+        printReAnalysis(a, args.json);
         process.exit(a.highInterest ? 1 : 0);
     }
     if (!args.target) {

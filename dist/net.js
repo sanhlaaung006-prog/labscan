@@ -10,6 +10,7 @@ exports.getProxyUrl = getProxyUrl;
 exports.maskedProxyUrl = maskedProxyUrl;
 exports.connectViaProxy = connectViaProxy;
 exports.proxyFetch = proxyFetch;
+exports.dohResolve = dohResolve;
 exports.resolveAll = resolveAll;
 exports.lookupAll = lookupAll;
 exports.serviceName = serviceName;
@@ -402,19 +403,79 @@ async function proxyFetchOnce(url, method, body, init) {
     };
     return shim;
 }
+// ---------------- DNS-over-HTTPS (used when a proxy is active) ----------------
+const DOH_TYPE_CODES = { A: 1, NS: 2, CNAME: 5, PTR: 12, MX: 15, TXT: 16, AAAA: 28 };
+function dohBase() {
+    return (process.env.LABSCAN_DOH_URL || "https://dns.google/resolve").replace(/\/+$/, "");
+}
+/**
+ * Resolve via DNS-over-HTTPS through the proxy tunnel (proxyFetch), so DNS
+ * queries do not leak to the local resolver while anonymity mode is on.
+ * Throws on transport/parse failure; callers fall back to the system resolver.
+ */
+async function dohResolve(host, type) {
+    const base = dohBase();
+    const sep = base.includes("?") ? (base.endsWith("?") || base.endsWith("&") ? "" : "&") : "?";
+    const url = `${base}${sep}name=${encodeURIComponent(host)}&type=${type}`;
+    const res = await proxyFetch(url, { headers: { accept: "application/dns-json" } });
+    if (!res.ok)
+        throw new Error(`DoH HTTP ${res.status}`);
+    const j = (await res.json());
+    if (typeof j.Status === "number" && j.Status !== 0 && !j.Answer)
+        throw new Error(`DoH status ${j.Status}`);
+    const code = DOH_TYPE_CODES[type];
+    const rows = (j.Answer ?? []).filter((a) => a.type === code).map((a) => a.data);
+    const clean = (v) => v.trim().replace(/\.$/, "");
+    if (type === "MX") {
+        return rows.map((d) => {
+            const m = d.trim().match(/^(\d+)\s+(.+)$/);
+            return m ? { exchange: clean(m[2]), priority: parseInt(m[1], 10) } : { exchange: clean(d), priority: 0 };
+        });
+    }
+    if (type === "TXT") {
+        return rows.map((d) => {
+            const segs = [...d.matchAll(/"([^"]*)"/g)].map((m) => m[1]);
+            return segs.length ? segs : [d.trim()];
+        });
+    }
+    return rows.map(clean);
+}
+async function dohOr(p, fallback) {
+    if (p) {
+        try {
+            return await p;
+        }
+        catch { /* fall through to system resolver */ }
+    }
+    return fallback();
+}
 async function resolveAll(host) {
+    const via = !!getProxyUrl();
+    const ptrName = node_net_1.default.isIP(host) === 4 ? `${host.split(".").reverse().join(".")}.in-addr.arpa` : null;
     const [a, aaaa, cname, mx, ns, txt, ptr] = await Promise.all([
-        safe(node_dns_1.promises.resolve4(host), []),
-        safe(node_dns_1.promises.resolve6(host), []),
-        safe(node_dns_1.promises.resolveCname(host), []),
-        safe(node_dns_1.promises.resolveMx(host), []),
-        safe(node_dns_1.promises.resolveNs(host), []),
-        safe(node_dns_1.promises.resolveTxt(host), []),
-        safe(node_dns_1.promises.reverse(host), []),
+        dohOr(via ? dohResolve(host, "A") : null, () => safe(node_dns_1.promises.resolve4(host), [])),
+        dohOr(via ? dohResolve(host, "AAAA") : null, () => safe(node_dns_1.promises.resolve6(host), [])),
+        dohOr(via ? dohResolve(host, "CNAME") : null, () => safe(node_dns_1.promises.resolveCname(host), [])),
+        dohOr(via ? dohResolve(host, "MX") : null, () => safe(node_dns_1.promises.resolveMx(host), [])),
+        dohOr(via ? dohResolve(host, "NS") : null, () => safe(node_dns_1.promises.resolveNs(host), [])),
+        dohOr(via ? dohResolve(host, "TXT") : null, () => safe(node_dns_1.promises.resolveTxt(host), [])),
+        dohOr(via && ptrName ? dohResolve(ptrName, "PTR") : null, () => safe(node_dns_1.promises.reverse(host), [])),
     ]);
     return { a, aaaa, cname, mx, ns, txt, ptr };
 }
 async function lookupAll(host) {
+    if (getProxyUrl()) {
+        try {
+            const [a, aaaa] = await Promise.all([
+                dohResolve(host, "A").catch(() => []),
+                dohResolve(host, "AAAA").catch(() => []),
+            ]);
+            const out = [...new Set([...a, ...aaaa])];
+            if (out.length)
+                return out;
+        }
+        catch { /* fall through to system lookup */ }
+    }
     try {
         const rows = await node_dns_1.promises.lookup(host, { all: true });
         return rows.map((r) => r.address);

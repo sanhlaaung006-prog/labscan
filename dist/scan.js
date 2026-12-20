@@ -224,6 +224,7 @@ function buildSummary(r, t, f) {
  * progress via `step`. Returns 0 on completion, 1 if the host did not resolve.
  */
 async function runScan(opts, r, step) {
+    const scanStartedAt = Date.now();
     const target = parseTarget(opts.target);
     r.header =
         `LabScope — authorised lab/CTF security audit\n` +
@@ -663,6 +664,7 @@ async function runScan(opts, r, step) {
             }
         }
     }
+    r.info("Timing", "Total scan time", `${((Date.now() - scanStartedAt) / 1000).toFixed(1)} seconds (effort ${opts.effort})`);
     r.summary = buildSummary(r, target, facts);
     return 0;
 }
