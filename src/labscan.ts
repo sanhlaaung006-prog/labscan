@@ -322,6 +322,8 @@ async function main(): Promise<void> {
     aiAttack: args.aiAttack,
     llmResearch: args.llmResearch,
     llmEndpoint: args.llmEndpoint || undefined,
+    llmEndpoints: cfg.llmEndpoints,
+    llmNextIndex: cfg.llmNextIndex,
   };
 
   const t0 = Date.now();

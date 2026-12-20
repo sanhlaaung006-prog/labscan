@@ -503,3 +503,27 @@ the first that answers; the endpoint is editable (`--llm`,
 `--llm-url <tpl>`). Credential values and cloud keys are redacted before
 sending; any failure (down/rate-limited) warns once and the built-in
 analysis is used unchanged.
+
+## v12 — LLM endpoint pool: multiple keys/endpoints, automatic rotation + silent failover
+
+The single researcher endpoint became a **pool** (Settings → *AI
+researcher (LLM)*, up to 12 entries). Each entry has a label, endpoint
+URL, optional API key and optional model, plus an enable toggle:
+
+- **Presets** (tap to prefill the form): Pollinations Classic GET and
+  the Pollinations OpenAI lane (both keyless), OpenRouter
+  (`openrouter/free`), Gemini AI Studio (`gemini-3.8-flash`, free key),
+  Groq (`openai/gpt-oss-120b`, free key) and OpenAI. Any OpenAI-style
+  `.../chat/completions` URL works; models default per-host when blank.
+- **Automatic rotation:** every researcher call starts at a rotating
+  position in the pool (`llmNextIndex`, persisted after each success),
+  which spreads load across free lanes — each with its own quota.
+- **Silent failover:** if an endpoint is down, slow or rate-limited,
+  LabScope quietly tries the next one (up to 4 attempts / 60s). A
+  warning with every attempt's error appears only when *all* fail.
+- **Find keyless endpoints** now probes the pool *and* the keyless
+  presets (through the proxy when on) and auto-adds live keyless lanes.
+- Keys stay in this device's `labscan.config.json` only, and are shown
+  masked (••••last4) in the pool list. Legacy single `llmEndpoint`
+  configs migrate into the pool automatically; an empty pool falls back
+  to the built-in Pollinations Classic entry.

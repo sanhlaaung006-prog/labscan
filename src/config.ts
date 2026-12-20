@@ -5,6 +5,8 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { normalizePool, type LlmEndpointEntry } from "./researcher";
+
 export type ThemeMode = "system" | "light" | "dark";
 export type ResultView = "both" | "summary" | "raw";
 export type ProxyMode = "off" | "custom" | "tor-auto";
@@ -32,7 +34,9 @@ export interface LabConfig {
   reverseEngineering: boolean; // tool toggle: automated RE triage (Max, on artifact hits)
   aiAttack: boolean; // tool toggle: AI multi-planned attacking (last stage, Max/Attack)
   llmResearch: boolean; // coordinate with a keyless LLM researcher endpoint after the scan (opt-in)
-  llmEndpoint: string; // keyless LLM endpoint template (blank = Pollinations Classic)
+  llmEndpoint: string; // legacy single LLM endpoint (blank = Pollinations Classic; pool below wins)
+  llmEndpoints: LlmEndpointEntry[]; // rotating LLM endpoint pool (url + optional key/model per entry)
+  llmNextIndex: number; // rotation cursor into llmEndpoints for the next researcher call
   proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
   proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
   scanMode: "auto" | "attack"; // UI/CLI default: auto (recon->tests->late attack) | attack (advanced methods first)
@@ -66,6 +70,8 @@ export const DEFAULT_CONFIG: LabConfig = {
   aiAttack: true,
   llmResearch: false,
   llmEndpoint: "",
+  llmEndpoints: [],
+  llmNextIndex: 0,
   proxyMode: "off",
   proxyUrl: "",
   scanMode: "auto",
@@ -115,6 +121,12 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
   if (r.scanMode === "auto" || r.scanMode === "attack") out.scanMode = r.scanMode;
   if (typeof r.dohUrl === "string") out.dohUrl = r.dohUrl.trim().slice(0, 300);
   if (typeof r.llmEndpoint === "string") out.llmEndpoint = r.llmEndpoint.trim().slice(0, 400);
+  out.llmEndpoints = normalizePool(r.llmEndpoints);
+  if (!out.llmEndpoints.length && out.llmEndpoint) {
+    out.llmEndpoints = normalizePool([{ label: "Custom endpoint", url: out.llmEndpoint, enabled: true }]);
+  }
+  const lni = parseInt(String(r.llmNextIndex ?? ""), 10);
+  if (!Number.isNaN(lni)) out.llmNextIndex = Math.min(11, Math.max(0, lni));
   const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
   if (!Number.isNaN(lma)) out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {

@@ -11,6 +11,7 @@ exports.saveConfig = saveConfig;
 // directory (repo root when run as `node dist/labscan.js --ui`).
 const node_fs_1 = require("node:fs");
 const node_path_1 = require("node:path");
+const researcher_1 = require("./researcher");
 exports.DEFAULT_CONFIG = {
     theme: "system",
     seed: "#6750A4", // Material Design 3 baseline purple
@@ -35,6 +36,8 @@ exports.DEFAULT_CONFIG = {
     aiAttack: true,
     llmResearch: false,
     llmEndpoint: "",
+    llmEndpoints: [],
+    llmNextIndex: 0,
     proxyMode: "off",
     proxyUrl: "",
     scanMode: "auto",
@@ -99,6 +102,13 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.dohUrl = r.dohUrl.trim().slice(0, 300);
     if (typeof r.llmEndpoint === "string")
         out.llmEndpoint = r.llmEndpoint.trim().slice(0, 400);
+    out.llmEndpoints = (0, researcher_1.normalizePool)(r.llmEndpoints);
+    if (!out.llmEndpoints.length && out.llmEndpoint) {
+        out.llmEndpoints = (0, researcher_1.normalizePool)([{ label: "Custom endpoint", url: out.llmEndpoint, enabled: true }]);
+    }
+    const lni = parseInt(String(r.llmNextIndex ?? ""), 10);
+    if (!Number.isNaN(lni))
+        out.llmNextIndex = Math.min(11, Math.max(0, lni));
     const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
     if (!Number.isNaN(lma))
         out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));

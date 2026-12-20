@@ -762,10 +762,16 @@ async function runScan(opts, r, step) {
             }, { maxSteps: Math.round(4 + aiFrac * 12), step });
         }
     }
-    // ---- LLM researcher coordination (opt-in, keyless endpoint) ----
+    // ---- LLM researcher coordination: rotating endpoint pool, silent failover ----
     if (opts.llmResearch) {
-        step("LLM researcher (keyless endpoint): coordinating exploit analysis");
-        const endpoint = (opts.llmEndpoint || "").trim() || researcher.DEFAULT_ENDPOINT;
+        step("LLM researcher: building redacted brief for the endpoint pool");
+        let pool = researcher.normalizePool(opts.llmEndpoints);
+        if (!pool.length && (opts.llmEndpoint || "").trim()) {
+            pool = researcher.normalizePool([{ label: "Custom endpoint", url: opts.llmEndpoint, enabled: true }]);
+        }
+        if (!pool.length) {
+            pool = [{ id: "default", label: "Pollinations Classic", url: researcher.DEFAULT_ENDPOINT, enabled: true }];
+        }
         const aiSummaryLine = r.findings
             .filter((f) => f.section === "AI multi-attack" && f.title.includes("summary"))
             .map((f) => f.detail)[0] || "";
@@ -773,17 +779,34 @@ async function runScan(opts, r, step) {
             targetDisplay: target.display, mode: isAttack ? "attack" : "auto", effort: opts.effort,
             findings: r.findings, aiSummary: aiSummaryLine,
         });
-        const reply = await researcher.askResearcher(endpoint, prompt, 40_000);
-        if (reply.ok && reply.text.trim()) {
+        const reply = await researcher.askPool(pool, prompt, {
+            timeoutMs: 60_000, perAttemptMs: 22_000, maxAttempts: Math.min(4, pool.length),
+            startIndex: opts.llmNextIndex || 0,
+            onAttempt: (m) => step(m),
+        });
+        if (reply.ok && reply.text.trim() && reply.used) {
+            const used = reply.used;
             r.researcherText = reply.text;
-            r.researcherEndpoint = endpoint;
+            r.researcherEndpoint = `${used.label} — ${used.url}`;
             r.researcherMs = reply.ms;
             const lines = reply.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 14);
-            r.info("LLM researcher", `Researcher analysis received (${(reply.ms / 1000).toFixed(1)}s via keyless endpoint)`, (lines[0] || "full text in Smart AI analysis").slice(0, 240));
+            r.info("LLM researcher", `Researcher analysis received (${(reply.ms / 1000).toFixed(1)}s via ${used.label})`, (lines[0] || "full text in Smart AI analysis").slice(0, 240));
             lines.slice(1).forEach((l, i) => r.info("LLM researcher", `Researcher note ${i + 1}`, l.slice(0, 300)));
+            // Advance the saved rotation cursor so the next run starts on the following endpoint.
+            try {
+                const cfgNow = (0, config_1.loadConfig)();
+                const cfgPool = researcher.normalizePool(cfgNow.llmEndpoints);
+                const pos = cfgPool.findIndex((e) => e.id === used.id || e.url === used.url);
+                if (pos >= 0 && cfgPool.length) {
+                    cfgNow.llmEndpoints = cfgPool;
+                    cfgNow.llmNextIndex = (pos + 1) % cfgPool.length;
+                    (0, config_1.saveConfig)(cfgNow);
+                }
+            }
+            catch { /* rotation persistence is best-effort */ }
         }
         else {
-            r.warn("LLM researcher", "Researcher endpoint unreachable", `${reply.error || "no reply"} — built-in Smart AI analysis used instead (endpoint: ${endpoint})`);
+            r.warn("LLM researcher", "All researcher endpoints failed", `${(reply.error || "no reply").slice(0, 300)} — built-in Smart AI analysis used instead`);
         }
     }
     r.info("Timing", "Total scan time", `${((Date.now() - scanStartedAt) / 1000).toFixed(1)} seconds (effort ${opts.effort})`);

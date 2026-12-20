@@ -657,14 +657,27 @@ const HTML = `<!doctype html>
         <div class="rsub">After the scan, a keyless public LLM endpoint independently analyses the findings and how hackers would exploit them. Off by default.</div></div>
         <span class="rsp"><button type="button" class="switch" id="setLlmSwitch" role="switch" aria-checked="false" aria-label="Coordinate with LLM researcher"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
-      <div class="field-lbl">Keyless endpoint (blank = Pollinations Classic, text.pollinations.ai)</div>
+      <div class="field-lbl">Endpoints &amp; keys \u2014 auto-rotate (empty pool = built-in Pollinations Classic)</div>
+      <div id="llmPoolList"></div>
+      <div class="field-lbl" style="margin-top:12px">Add endpoint \u2014 tap a preset or type your own</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px" id="llmPresetRow"></div>
       <div class="textfield small-field"><span class="lead">${svg("language", "ic sm")}</span>
-        <input id="setLlmUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://text.pollinations.ai/{prompt}"></div>
-      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center">
-        <button type="button" class="chip-btn ripple" id="llmProbeBtn">${svg("search", "ic sm")} Find keyless endpoints</button>
-        <span class="cfg-status" id="llmProbeStatus" style="margin-top:0">Probes known keyless LLM endpoints from this device and fills in the first that answers.</span>
+        <input id="llmNewUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1/chat/completions or https://text.pollinations.ai/{prompt}"></div>
+      <div class="field-grid">
+        <div><div class="field-lbl">Label (optional)</div>
+          <div class="textfield small-field"><input id="llmNewLabel" type="text" autocomplete="off" spellcheck="false" placeholder="My endpoint"></div></div>
+        <div><div class="field-lbl">Model (optional)</div>
+          <div class="textfield small-field"><input id="llmNewModel" type="text" autocomplete="off" spellcheck="false" placeholder="auto by endpoint"></div></div>
       </div>
-      <p class="support">Privacy: finding titles/details are sent to the endpoint (credential values and cloud keys are redacted first), through your proxy when proxy mode is on. Free endpoints are rate-limited (about 1 request per 45 seconds, best-effort) and may be unavailable \u2014 scans always fall back to the built-in Smart AI analysis. Only enable for authorised lab targets.</p>
+      <div class="field-lbl">API key (optional \u2014 leave blank for keyless endpoints)</div>
+      <div class="textfield small-field"><span class="lead">${svg("key", "ic sm")}</span>
+        <input id="llmNewKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-\u2026 (stored only in this device's config)"></div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <button type="button" class="chip-btn ripple" id="llmAddBtn">${svg("check", "ic sm")} Add endpoint</button>
+        <button type="button" class="chip-btn ripple" id="llmProbeBtn">${svg("search", "ic sm")} Find keyless endpoints</button>
+      </div>
+      <span class="cfg-status" id="llmProbeStatus" style="margin-top:8px;display:block">LabScope tries the pool in order (rotating the start point each run) and silently moves to the next endpoint when one fails or is rate-limited.</span>
+      <p class="support">Keys are saved in labscan.config.json on this device only \u2014 use only your own free-tier keys. Findings (secrets redacted) go through your proxy when proxy mode is on; if every endpoint fails, the built-in Smart AI analysis is used. Only enable for authorised lab targets.</p>
     </div>
 
     <div class="card">
@@ -736,7 +749,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", llmEndpoints:[], llmNextIndex:0, proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -760,6 +773,25 @@ function sanitize(raw, base){
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
   if (raw.scanMode === "auto" || raw.scanMode === "attack") o.scanMode = raw.scanMode;
   if (typeof raw.dohUrl === "string") o.dohUrl = raw.dohUrl.trim().slice(0,300);
+  if (Array.isArray(raw.llmEndpoints)){
+    o.llmEndpoints = [];
+    raw.llmEndpoints.slice(0, 12).forEach(function(e2, i2){
+      if (!e2 || typeof e2 !== "object") return;
+      var u2 = typeof e2.url === "string" ? e2.url.trim().slice(0, 400) : "";
+      if (!/^https?:\\\/\\\//i.test(u2)) return;
+      o.llmEndpoints.push({
+        id: typeof e2.id === "string" && e2.id ? e2.id.slice(0, 40) : ("e" + i2),
+        label: (typeof e2.label === "string" && e2.label.trim() ? e2.label.trim() : "Endpoint").slice(0, 40),
+        url: u2,
+        apiKey: typeof e2.apiKey === "string" ? e2.apiKey.trim().slice(0, 220) : "",
+        model: typeof e2.model === "string" ? e2.model.trim().slice(0, 80) : "",
+        enabled: e2.enabled !== false
+      });
+    });
+  } else if (typeof raw.llmEndpoint === "string" && raw.llmEndpoint.trim()){
+    o.llmEndpoints = [{ id:"legacy", label:"Custom endpoint", url: raw.llmEndpoint.trim().slice(0, 400), apiKey:"", model:"", enabled:true }];
+  }
+  var lni = parseInt(raw.llmNextIndex, 10); if (!isNaN(lni)) o.llmNextIndex = Math.min(11, Math.max(0, lni));
   if (typeof raw.llmEndpoint === "string") o.llmEndpoint = raw.llmEndpoint.trim().slice(0,400);
   var lma2 = parseInt(raw.labLoginMaxAttempts, 10); if (!isNaN(lma2)) o.labLoginMaxAttempts = Math.min(250, Math.max(10, lma2));
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
@@ -1036,7 +1068,7 @@ function startScan(){
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
-    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, llmResearch: settings.llmResearch, llmEndpoint: settings.llmEndpoint, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
+    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, llmResearch: settings.llmResearch, llmEndpoints: settings.llmEndpoints, llmNextIndex: settings.llmNextIndex || 0, llmEndpoint: settings.llmEndpoint, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
     mode: state.mode,
     dohUrl: settings.dohUrl,
     labLoginMax: settings.labLoginMaxAttempts,
@@ -1268,12 +1300,13 @@ function applySettingsUI(){
   paintSwitch($("toolAiAttack"), settings.aiAttack);
   paintSwitch($("toolLlm"), settings.llmResearch);
   paintSwitch($("setLlmSwitch"), settings.llmResearch);
+  renderLlmPool();
+  renderLlmPresets();
   paintSeg("proxyModeSeg", settings.proxyMode);
   setMode(settings.scanMode || "auto", false);
   paintSeg("defaultModeSeg", settings.scanMode || "auto");
   setVal("setProxyUrl", settings.proxyUrl);
   setVal("setDohUrl", settings.dohUrl);
-  setVal("setLlmUrl", settings.llmEndpoint);
   var lmr = $("labLoginMaxRange"); if (lmr) lmr.value = settings.labLoginMaxAttempts;
   var lmv = $("labLoginMaxVal"); if (lmv) lmv.textContent = settings.labLoginMaxAttempts;
   setVal("setLoginUrl", settings.labLoginUrl);
@@ -1306,25 +1339,106 @@ bindSeg("defaultEffortSeg", function(v){
 bindSeg("proxyModeSeg", function(v){ settings.proxyMode = v; saveSettings(); });
 bindSeg("defaultModeSeg", function(v){ setMode(v, true); });
 $("setDohUrl").addEventListener("input", function(){ settings.dohUrl = this.value.trim(); saveSettings(); });
-$("setLlmUrl").addEventListener("input", function(){ settings.llmEndpoint = this.value.trim(); saveSettings(); });
+var LLM_PRESETS = [
+  { id:"pollinations-get", label:"Pollinations GET", url:"https://text.pollinations.ai/{prompt}", model:"", keyless:true, hint:"No key \u00b7 ~1 req/45s" },
+  { id:"pollinations-post", label:"Pollinations POST", url:"https://text.pollinations.ai/openai/chat/completions", model:"gpt-oss-20b", keyless:true, hint:"No key \u00b7 ~1 req/45s" },
+  { id:"openrouter", label:"OpenRouter", url:"https://openrouter.ai/api/v1/chat/completions", model:"openrouter/free", keyless:false, hint:"Free key: openrouter.ai" },
+  { id:"gemini", label:"Gemini", url:"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model:"gemini-3.8-flash", keyless:false, hint:"Free key: AI Studio (aistudio.google.com/apikey)" },
+  { id:"groq", label:"Groq", url:"https://api.groq.com/openai/v1/chat/completions", model:"openai/gpt-oss-120b", keyless:false, hint:"Free key: console.groq.com" },
+  { id:"openai", label:"OpenAI", url:"https://api.openai.com/v1/chat/completions", model:"gpt-4o-mini", keyless:false, hint:"Paid key: platform.openai.com" }
+];
+function maskKey(k){ if (!k) return "keyless"; return k.length <= 8 ? "\u2022\u2022\u2022\u2022" : "\u2022\u2022\u2022\u2022" + k.slice(-4); }
+function renderLlmPool(){
+  var host = $("llmPoolList"); if (!host) return;
+  var pool = settings.llmEndpoints || [];
+  if (!pool.length){
+    host.innerHTML = '<p class="support" style="margin:4px 0 8px">No endpoints yet \u2014 the built-in Pollinations Classic (keyless) entry is used. Add a preset, paste your own free-tier key, or run Find keyless endpoints.</p>';
+    return;
+  }
+  var html = "";
+  pool.forEach(function(e2, i2){
+    html += '<div class="row" style="align-items:flex-start"><span class="ric">' + icon("language") + '</span>' +
+      '<div style="min-width:0"><div class="rtitle">' + esc(e2.label) + '</div>' +
+      '<div class="rsub" style="word-break:break-all">' + esc(e2.url) + '</div>' +
+      '<div class="rsub">' + esc(maskKey(e2.apiKey || "")) + (e2.model ? " \u00b7 " + esc(e2.model) : "") + "</div></div>" +
+      '<span class="rsp" style="display:flex;align-items:center;gap:8px"><button type="button" class="switch' + (e2.enabled ? " on" : "") + '" role="switch" aria-checked="' + (e2.enabled ? "true" : "false") + '" aria-label="Enable ' + esc(e2.label) + '" onclick="togLlmEntry(' + i2 + ')"><span class="knob">' + icon("check", "ic on-ic") + icon("close", "ic off-ic") + '</span></button>' +
+      '<button type="button" class="iconbtn" aria-label="Delete ' + esc(e2.label) + '" onclick="delLlmEntry(' + i2 + ')">' + icon("close") + "</button></span></div>";
+  });
+  host.innerHTML = html;
+}
+function togLlmEntry(i){
+  settings.llmEndpoints = (settings.llmEndpoints || []).slice();
+  if (!settings.llmEndpoints[i]) return;
+  settings.llmEndpoints[i] = Object.assign({}, settings.llmEndpoints[i], { enabled: !settings.llmEndpoints[i].enabled });
+  saveSettings(); renderLlmPool();
+}
+function delLlmEntry(i){
+  settings.llmEndpoints = (settings.llmEndpoints || []).slice();
+  settings.llmEndpoints.splice(i, 1);
+  saveSettings(); renderLlmPool();
+}
+function renderLlmPresets(){
+  var host = $("llmPresetRow"); if (!host) return;
+  host.innerHTML = "";
+  LLM_PRESETS.forEach(function(pr){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "chip-btn ripple"; b.textContent = pr.label; b.title = pr.hint;
+    b.addEventListener("click", function(){
+      var u = $("llmNewUrl"), m = $("llmNewModel"), l = $("llmNewLabel");
+      if (u) u.value = pr.url;
+      if (m) m.value = pr.model || "";
+      if (l) l.value = pr.label;
+      var st = $("llmProbeStatus"); if (st) st.textContent = pr.label + " \u2014 " + pr.hint + (pr.keyless ? " Just press Add endpoint (no key needed)." : " Paste your API key below, then press Add endpoint.");
+    });
+    host.appendChild(b);
+  });
+}
+$("llmAddBtn").addEventListener("click", function(){
+  var url = ($("llmNewUrl").value || "").trim();
+  var st = $("llmProbeStatus");
+  if (!/^https?:\\\/\\\//i.test(url)){ st.textContent = "Enter an http(s) endpoint URL first."; return; }
+  settings.llmEndpoints = (settings.llmEndpoints || []).slice();
+  if (settings.llmEndpoints.length >= 12){ st.textContent = "Pool is full (12 max). Delete an entry first."; return; }
+  var hostName = "Endpoint";
+  try { hostName = new URL(url).host; } catch (e2) {}
+  settings.llmEndpoints.push({
+    id: "e" + Date.now().toString(36),
+    label: ($("llmNewLabel").value || "").trim().slice(0, 40) || hostName,
+    url: url.slice(0, 400),
+    apiKey: ($("llmNewKey").value || "").trim().slice(0, 220),
+    model: ($("llmNewModel").value || "").trim().slice(0, 80),
+    enabled: true
+  });
+  $("llmNewKey").value = ""; $("llmNewUrl").value = ""; $("llmNewLabel").value = ""; $("llmNewModel").value = "";
+  saveSettings(); renderLlmPool();
+  st.textContent = "Added \u2014 it joins the rotation after your existing endpoints.";
+});
 $("llmProbeBtn").addEventListener("click", function(){
   var st = $("llmProbeStatus");
-  st.textContent = "Probing keyless endpoints\u2026";
-  fetch("/llm-probe", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl }) })
+  st.textContent = "Probing pool + keyless endpoints\u2026";
+  fetch("/llm-probe", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl, entries: settings.llmEndpoints || [] }) })
     .then(function(r){ return r.json(); })
     .then(function(j){
-      var live = (j.results || []).filter(function(x){ return x.ok; });
+      var results = j.results || [];
+      var live = results.filter(function(x){ return x.ok; });
+      var added = 0;
+      settings.llmEndpoints = (settings.llmEndpoints || []).slice();
+      results.forEach(function(x){
+        if (x.ok && x.source === "preset" && !settings.llmEndpoints.some(function(e2){ return e2.url === x.url; }) && settings.llmEndpoints.length < 12){
+          settings.llmEndpoints.push({ id: "e" + Date.now().toString(36) + added, label: x.label, url: x.url, apiKey: "", model: "", enabled: true });
+          added++;
+        }
+      });
+      saveSettings(); renderLlmPool();
       if (live.length){
-        settings.llmEndpoint = live[0].url;
-        var inp = $("setLlmUrl"); if (inp) inp.value = live[0].url;
-        saveSettings();
-        st.textContent = "Live: " + live.map(function(x){ return x.label + " (" + x.ms + " ms)"; }).join(" \u00b7 ") + " \u2014 first live endpoint filled in above.";
+        st.textContent = "Live: " + live.map(function(x){ return x.label + " (" + x.ms + " ms)"; }).join(" \u00b7 ") + (added ? " \u2014 auto-added " + added + " keyless endpoint(s) to the pool." : ".");
       } else {
-        st.textContent = "No keyless endpoint answered from this device just now (free lanes are rate-limited and best-effort). You can paste any endpoint URL manually.";
+        st.textContent = "No endpoint answered just now (free lanes are rate-limited and best-effort). Add endpoints manually \u2014 rotation will find the live ones at scan time.";
       }
     })
     .catch(function(){ st.textContent = "Endpoint probe request failed."; });
 });
+
 $("labLoginMaxRange").addEventListener("input", function(){ settings.labLoginMaxAttempts = parseInt(this.value, 10); $("labLoginMaxVal").textContent = this.value; saveSettings(); });
 $("proxyTestBtn").addEventListener("click", function(){
   var st = $("proxyTestStatus");
@@ -1472,7 +1586,7 @@ var GUIDES = {
   reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' },
   aiattack: { title: "AI multi-planned attacking", body: '<ul class="ai-actions"><li><b>Last stage:</b> after recon, vulnerability tests, brute force and RE have collected every finding, the AI reads all FAIL/WARN results and builds one prioritised multistep attack plan.</li><li>It then executes the plan with the LabScope tools: unauthenticated service strikes (Redis, Elasticsearch, FTP, SMTP, Memcached, Docker API), sensitive-file disclosure grabs (.env, .git, SQL dumps), active web payloads (SQLi, XSS, LFI, SSRF probes), a credential chain (secrets leaked in files are fed into the login strike), TLS verification and dangling-DNS checks.</li><li>Confirmed strikes become FAIL findings \u2014 that weakness is exploitable right now. Resisted strikes stay INFO evidence the target held this run.</li><li>Runs at Max effort in Auto mode, or any effort in Attack mode, behind the authorised confirmation. The number of strikes scales with the effort bar.</li></ul>' },
   severity: { title: "What FAIL / WARN / PASS mean", body: '<ul class="ai-actions"><li><b style="color:var(--error)">FAIL \u2014 critical, exploitable.</b> A confirmed weakness an attacker can use right now: open database, working default credentials, readable secrets. Fix these first.</li><li><b style="color:var(--warn)">WARN \u2014 must change security settings.</b> Not directly exploitable on its own, but a real misconfiguration. Attackers chain WARNs together (weak TLS + missing headers + version leak) into a breach \u2014 harden them, do not ignore them.</li><li><b style="color:var(--pass)">PASS (green) \u2014 safe.</b> That check passed. No action needed.</li><li><b>INFO \u2014 observation.</b> Context only: ports seen, banners, timings. No action by itself.</li><li>Rule of thumb: <b>FAIL = fix today \u00b7 WARN = fix this week \u00b7 PASS = leave it \u00b7 INFO = know it.</b></li></ul>' },
-  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>What it is:</b> after the scan (and the AI strike stage), LabScope sends a redacted summary of the findings to a keyless public LLM endpoint and shows the researcher analysis inside Smart AI analysis.</li><li><b>Keyless endpoints:</b> Pollinations Classic (text.pollinations.ai) still serves plain-text answers with no API key, rate-limited to about 1 request per 45 seconds and 100/day per IP. <b>Find keyless endpoints</b> in Settings probes the candidates from this device and fills in the first that answers.</li><li><b>Coordination:</b> the prompt includes what LabScope found and what its AI strikes confirmed or resisted, so the researcher reasons over real tool output. Its fix order and attacker playbook sit alongside the built-in analysis.</li><li><b>Privacy:</b> credential values and cloud keys are redacted before sending, and traffic uses your proxy when proxy mode is on. Off by default \u2014 only enable for authorised lab targets.</li><li><b>Fallback:</b> if the endpoint is down or rate-limited, the scan warns once and the built-in Smart AI analysis is used unchanged.</li></ul>' }
+  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>Endpoint pool + rotation:</b> Settings \u2192 AI researcher holds up to 12 endpoints (URL, optional API key, optional model). Each run starts at a rotating position; if an endpoint fails or is rate-limited, LabScope silently tries the next \u2014 a warning appears only if every endpoint fails.</li><li><b>Keyless lanes shipped:</b> Pollinations Classic GET and its OpenAI-compatible POST lane need no key (brief rate limits). <b>Find keyless endpoints</b> probes them from this device and auto-adds the live ones.</li><li><b>Bring your own free keys:</b> presets for OpenRouter (openrouter/free), Gemini AI Studio (gemini-3.8-flash), Groq and OpenAI prefill the form \u2014 paste your key and press Add. Keys live only in this device config file.</li><li><b>Coordination:</b> the prompt carries the findings plus what the AI strikes confirmed/resisted; replies land in the LLM researcher findings and the Smart AI card.</li><li><b>Privacy:</b> credential values/cloud keys are redacted from findings before sending; requests honour proxy mode.</li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -1736,7 +1850,14 @@ function startUi(port = 8790) {
                         (0, net_1.setProxy)(String(parsed.proxyUrl ?? "") || null);
                     else if (mode === "tor-auto")
                         (0, net_1.setProxy)("socks5://127.0.0.1:9150");
-                    const results = await researcher.probeEndpoints();
+                    const poolEntries = researcher.normalizePool(parsed.entries);
+                    const poolResults = await researcher.probePool(poolEntries);
+                    const presetResults = await researcher.probeEndpoints();
+                    const poolUrls = new Set(poolEntries.map((e) => e.url));
+                    const results = [
+                        ...poolResults.map((r) => ({ ...r, source: "pool" })),
+                        ...presetResults.filter((x) => !poolUrls.has(x.url)).map((r) => ({ ...r, source: "preset" })),
+                    ];
                     json(res, 200, { results });
                 }
                 catch (e) {
@@ -1820,6 +1941,8 @@ function startUi(port = 8790) {
                         aiAttack: opts.aiAttack === undefined ? cfg.aiAttack : !!opts.aiAttack,
                         llmResearch: opts.llmResearch === undefined ? cfg.llmResearch : !!opts.llmResearch,
                         llmEndpoint: str(opts.llmEndpoint, 400, "") || cfg.llmEndpoint || undefined,
+                        llmEndpoints: (() => { const pv = researcher.normalizePool(opts.llmEndpoints); return pv.length ? pv : cfg.llmEndpoints; })(),
+                        llmNextIndex: (() => { const v = parseInt(String(opts.llmNextIndex ?? cfg.llmNextIndex), 10); return Number.isNaN(v) ? 0 : Math.min(11, Math.max(0, v)); })(),
                         proxyMode: pxMode,
                         proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
                         mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",

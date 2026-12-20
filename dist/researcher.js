@@ -40,11 +40,16 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.CANDIDATES = exports.DEFAULT_ENDPOINT = void 0;
+exports.PRESETS = exports.CANDIDATES = exports.DEFAULT_ENDPOINT = void 0;
 exports.sanitizeForLlm = sanitizeForLlm;
 exports.buildPrompt = buildPrompt;
 exports.askResearcher = askResearcher;
 exports.probeEndpoints = probeEndpoints;
+exports.entryFromPreset = entryFromPreset;
+exports.defaultModelFor = defaultModelFor;
+exports.normalizePool = normalizePool;
+exports.askPool = askPool;
+exports.probePool = probePool;
 const netx = __importStar(require("./net"));
 exports.DEFAULT_ENDPOINT = "https://text.pollinations.ai/{prompt}";
 /** Pollinations' free lane rejects unknown bot UAs with HTTP 400 — send a browser-like one. */
@@ -96,7 +101,7 @@ function buildPrompt(args) {
  *   URL-encoded prompt (or appended), plain-text reply.
  * - OpenAI-style POST (`.../chat/completions`): JSON in/out, no key.
  */
-async function askResearcher(endpoint, prompt, timeoutMs = 30000) {
+async function askResearcher(endpoint, prompt, timeoutMs = 30000, extra = {}) {
     const t0 = Date.now();
     const err = (m) => ({ ok: false, text: "", ms: Date.now() - t0, error: m });
     const ep = (endpoint || "").trim() || exports.DEFAULT_ENDPOINT;
@@ -105,10 +110,13 @@ async function askResearcher(endpoint, prompt, timeoutMs = 30000) {
     try {
         let text = "";
         if (ep.includes("/chat/completions")) {
+            const headers = { "content-type": "application/json", "user-agent": RESEARCHER_UA };
+            if (extra.apiKey)
+                headers["authorization"] = `Bearer ${extra.apiKey}`;
             const res = await netx.proxyFetch(ep, {
                 method: "POST",
-                headers: { "content-type": "application/json", "user-agent": RESEARCHER_UA },
-                body: JSON.stringify({ model: "gpt-oss-20b", messages: [{ role: "user", content: prompt }] }),
+                headers,
+                body: JSON.stringify({ model: extra.model || defaultModelFor(ep), messages: [{ role: "user", content: prompt }] }),
                 signal: ctl.signal,
             });
             if (!res.ok)
@@ -151,6 +159,105 @@ async function probeEndpoints(timeoutMs = 15000) {
         out.push({ id: c.id, label: c.label, url: c.url, ok: r.ok, ms: r.ms, error: r.error });
         if (i < exports.CANDIDATES.length - 1)
             await new Promise((res) => setTimeout(res, 1200));
+    }
+    return out;
+}
+/** Built-in endpoint presets (keyless lanes + free-tier key lanes). */
+exports.PRESETS = [
+    { id: "pollinations-get", label: "Pollinations Classic GET", url: "https://text.pollinations.ai/{prompt}", keyless: true, hint: "No key. ~1 req/45s per network." },
+    { id: "pollinations-post", label: "Pollinations OpenAI lane", url: "https://text.pollinations.ai/openai/chat/completions", model: "gpt-oss-20b", keyless: true, hint: "No key. ~1 req/45s per network." },
+    { id: "openrouter", label: "OpenRouter (free models)", url: "https://openrouter.ai/api/v1/chat/completions", model: "openrouter/free", keyless: false, hint: "Free key at openrouter.ai." },
+    { id: "gemini", label: "Gemini (AI Studio free key)", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", model: "gemini-3.8-flash", keyless: false, hint: "Free key at aistudio.google.com/apikey." },
+    { id: "groq", label: "Groq (free tier key)", url: "https://api.groq.com/openai/v1/chat/completions", model: "openai/gpt-oss-120b", keyless: false, hint: "Free key at console.groq.com." },
+    { id: "openai", label: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini", keyless: false, hint: "Paid key at platform.openai.com." },
+];
+function entryFromPreset(p) {
+    return {
+        id: `${p.id}-${Math.random().toString(36).slice(2, 8)}`,
+        label: p.label, url: p.url, model: p.model, enabled: true,
+    };
+}
+/** Sensible default model per endpoint host when an entry leaves model blank. */
+function defaultModelFor(url) {
+    if (url.includes("openrouter"))
+        return "openrouter/free";
+    if (url.includes("generativelanguage"))
+        return "gemini-3.8-flash";
+    if (url.includes("groq"))
+        return "openai/gpt-oss-120b";
+    if (url.includes("pollinations"))
+        return "gpt-oss-20b";
+    return "gpt-4o-mini";
+}
+/** Validate/normalize a raw pool (config/UI input): cap 12, http(s) URLs only. */
+function normalizePool(raw) {
+    if (!Array.isArray(raw))
+        return [];
+    const out = [];
+    for (const item of raw.slice(0, 12)) {
+        if (!item || typeof item !== "object")
+            continue;
+        const r = item;
+        const url = typeof r.url === "string" ? r.url.trim().slice(0, 400) : "";
+        if (!/^https?:\/\//i.test(url))
+            continue;
+        let host = "endpoint";
+        try {
+            host = new URL(url).host;
+        }
+        catch { /* keep default */ }
+        out.push({
+            id: typeof r.id === "string" && r.id ? r.id.slice(0, 40) : `e${out.length}`,
+            label: (typeof r.label === "string" && r.label.trim() ? r.label.trim() : host).slice(0, 40),
+            url,
+            apiKey: typeof r.apiKey === "string" && r.apiKey.trim() ? r.apiKey.trim().slice(0, 220) : undefined,
+            model: typeof r.model === "string" && r.model.trim() ? r.model.trim().slice(0, 80) : undefined,
+            enabled: r.enabled !== false,
+        });
+    }
+    return out;
+}
+/**
+ * Try the pool in rotated order until one endpoint answers. Failures are
+ * silent to the caller except for the returned attempts list — the rotating
+ * start point spreads load across lanes (each free lane has its own quota).
+ */
+async function askPool(entries, prompt, opts = {}) {
+    const t0 = Date.now();
+    const pool = entries.filter((e) => e.enabled !== false && /^https?:\/\//i.test(e.url || ""));
+    const timeoutMs = opts.timeoutMs ?? 60_000;
+    const perAttemptMs = opts.perAttemptMs ?? 22_000;
+    const maxAttempts = Math.min(opts.maxAttempts ?? 4, pool.length);
+    const attempts = [];
+    if (!pool.length)
+        return { ok: false, text: "", ms: 0, usedIndex: -1, attempts, error: "no enabled endpoints in pool" };
+    const start = ((opts.startIndex || 0) % pool.length + pool.length) % pool.length;
+    for (let n = 0; n < maxAttempts; n++) {
+        const idx = (start + n) % pool.length;
+        const entry = pool[idx];
+        const remaining = timeoutMs - (Date.now() - t0);
+        if (remaining <= 1500)
+            break;
+        opts.onAttempt?.(`LLM researcher: trying ${entry.label} (${n + 1}/${maxAttempts}, pool rotation)`);
+        const r = await askResearcher(entry.url, prompt, Math.min(perAttemptMs, remaining), { apiKey: entry.apiKey, model: entry.model });
+        if (r.ok && r.text.trim())
+            return { ...r, used: entry, usedIndex: idx, attempts, ms: Date.now() - t0 };
+        attempts.push({ label: entry.label, url: entry.url, error: r.error || "empty reply" });
+    }
+    return {
+        ok: false, text: "", ms: Date.now() - t0, usedIndex: -1, attempts,
+        error: attempts.length ? attempts.map((a) => `${a.label}: ${a.error}`).join("; ") : "no attempts made",
+    };
+}
+/** Probe every pool entry once (discovery UI). */
+async function probePool(entries, timeoutMs = 12000) {
+    const out = [];
+    for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const r = await askResearcher(e.url, "Reply with exactly: OK", timeoutMs, { apiKey: e.apiKey, model: e.model });
+        out.push({ id: e.id, label: e.label, url: e.url, ok: r.ok, ms: r.ms, error: r.error });
+        if (i < entries.length - 1)
+            await new Promise((res) => setTimeout(res, 800));
     }
     return out;
 }
