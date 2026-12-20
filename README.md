@@ -557,3 +557,48 @@ The effective mode is printed in the researcher findings, the Smart AI
 card header ("LLM researcher coordination — Lead attack chain", …), and
 the CLI `== LLM researcher (…)` section. All modes keep v12's rotating
 pool, silent failover and secret redaction.
+
+## v14 — Scan memory (cooldown + cracked targets) and Full Hacker Mode
+
+Every completed scan is now saved to **scan memory**
+(`labscan.history.json` next to the config; env `LABSCAN_HISTORY`
+overrides). The entry stores the target, mode, effort, duration, result
+counts, top FAIL titles and whether credentials were **cracked** —
+never passwords. Two things follow:
+
+- **Same-target cooldown** (default **60 s**, `scanCooldownSec` 0–3600
+  in Settings → *Scan memory*, CLI follows config): re-running a target
+  that just finished is blocked — the CLI exits with the last run's
+  summary, the UI shows *Blocked by scan memory* with when it ran. This
+  saves time, energy and resources; `scanCooldownSec: 0` disables it.
+- **Cracked targets are remembered** — Settings → *Scan memory* lists
+  recent runs with the cracked marker, so later sessions know which
+  surface already fell. A *Clear scan memory* button wipes the file.
+
+### Full Hacker Mode
+
+A Tools tile + Settings card (`hackerMode`, CLI `--hacker` /
+`--no-hacker`) for labs and CTFs you own: the all-out last stage,
+**time-boxed under a minute** (default ~50 s budget, every phase checks
+the clock). It takes *everything the scan found* — cracked logins,
+credentials harvested from exposed files, captured tokens, open ports,
+subdomains — and **replays it everywhere**:
+
+1. **Vault expansion** — re-sweeps sensitive paths (plus extras like
+   `wp-config.php`, `id_rsa`, `dump.sql`) harvesting credential pairs
+   and tokens into the vault.
+2. **Credential reuse** — the vault + lab defaults are replayed on the
+   main web login, subdomain logins, FTP/Redis/SMTP AUTH (new service
+   checks), and HTTP Basic/Bearer tokens against auth walls.
+3. **Service sweep** — unauthenticated Redis/Elasticsearch/FTP
+   anonymous/SMTP relay/Memcached/Docker API/SNMP/zone-transfer strikes
+   on every open port, in parallel.
+4. **Web payload sweep** — the full SQLi/XSS/LFI/SSRF/redirect set.
+
+Successful replays are **FAIL** findings ("Credential reuse cracked web
+login — credentials accepted … this pair now replays on every remaining
+surface"), the target is marked **cracked** in scan memory, and the
+Smart AI card shows what cracked first. Runs on **authorised scans
+only** (the confirmation switch; CLI `--authorised`) — like every other
+offensive stage, it only replays what the report already tests, just
+aggressively, with found secrets.

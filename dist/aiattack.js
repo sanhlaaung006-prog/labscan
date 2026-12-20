@@ -41,6 +41,9 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.DISC_PATHS = void 0;
+exports.classifyDisclosure = classifyDisclosure;
+exports.extractCreds = extractCreds;
 exports.buildAiPlan = buildAiPlan;
 exports.runAiAttack = runAiAttack;
 const report_1 = require("./report");
@@ -81,7 +84,7 @@ const LOGIN_RE = /login|sign[-\s]?in|credential|default password|weak password|d
 const TLS_RE = /tls|ssl|certificate|\bhsts\b|cipher|protocol version|weak crypto/i;
 const TAKEOVER_RE = /subdomain takeover|dangling|takeover/i;
 const RE_RE = /hardcoded|\baws\b|secret|private key|capability|dangerous permission|send_sms|process execution|dynamic code|reverse engineering|malicious|backdoor|trojan|\bminer\b|ransom/i;
-const DISC_PATHS = ["/.env", "/.git/config", "/wp-config.php.bak", "/backup.sql", "/db.sql", "/debug", "/phpinfo.php", "/actuator/env", "/swagger-ui.html", "/.aws/credentials"];
+exports.DISC_PATHS = ["/.env", "/.git/config", "/wp-config.php.bak", "/backup.sql", "/db.sql", "/debug", "/phpinfo.php", "/actuator/env", "/swagger-ui.html", "/.aws/credentials"];
 function classifyDisclosure(path, body) {
     const b = body.slice(0, 100000);
     if (/^\s*[A-Za-z][\w.-]*\s*=/m.test(b) && /(secret|pass|pwd|api[_-]?key|token|aws_|dsn|db_|database_url)/i.test(b))
@@ -128,7 +131,7 @@ async function disclosureStrike(ctx, extraPaths) {
         return { outcome: "resisted", detail: "no HTTP base URL for disclosure fetches" };
     const base = ctx.baseUrl.replace(/\/+$/, "");
     const paths = [];
-    for (const p of [...extraPaths, ...DISC_PATHS]) {
+    for (const p of [...extraPaths, ...exports.DISC_PATHS]) {
         if (p && !paths.includes(p) && paths.length < 12)
             paths.push(p);
     }

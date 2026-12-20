@@ -12,6 +12,7 @@ const config_1 = require("./config");
 const researcher_1 = require("./researcher");
 const reverse_1 = require("./reverse");
 const proxy_1 = require("./proxy");
+const history_1 = require("./history");
 const importer_1 = require("./importer");
 const node_path_1 = require("node:path");
 function usage() {
@@ -61,6 +62,9 @@ function usage() {
         "                        auto=all (lead when FAILs/Attack, else coordinate) \u00b7 lead=LLM plans the",
         "                        attack chain, LabScope executes matched strikes (needs --authorised)",
         "                        coordinate=collaborate with the built-in AI \u00b7 scan=vuln review only",
+        "  --hacker              full hacker mode: reuse every credential/result found on all",
+        "                        surfaces + strike services/web, time-boxed ~50s (needs --authorised)",
+        "  --no-hacker           disable full hacker mode (or config)",
         "  CONFIG                labscan.config.json in the working directory (or",
         "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
         "  -h, --help            this help",
@@ -81,7 +85,7 @@ function parseArgs(argv) {
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
         exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
         reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
-        dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode,
+        dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode, hackerMode: cfg.hackerMode,
         ui: false, uiPort: 8790,
     };
     for (let i = 0; i < argv.length; i++) {
@@ -116,6 +120,12 @@ function parseArgs(argv) {
                 break;
             case "--no-llm":
                 a.llmResearch = false;
+                break;
+            case "--hacker":
+                a.hackerMode = true;
+                break;
+            case "--no-hacker":
+                a.hackerMode = false;
                 break;
             case "--llm-url":
                 a.llmEndpoint = next();
@@ -428,7 +438,15 @@ async function main() {
         llmEndpoints: cfg.llmEndpoints,
         llmNextIndex: cfg.llmNextIndex,
         llmMode: (0, researcher_1.normalizeLlmMode)(args.llmMode),
+        hackerMode: args.hackerMode,
     };
+    const coolCfg = cfg.scanCooldownSec;
+    const coolNow = (0, history_1.cooldownState)(args.target, coolCfg);
+    if (coolNow.blocked && coolNow.last) {
+        console.error(`Blocked by scan memory: ${args.target} finished ${Math.max(0, Math.round((Date.now() - coolNow.last.ts) / 1000))}s ago \u2014 same-target cooldown is ${coolCfg}s (saves time/energy; set scanCooldownSec=0 in labscan.config.json to disable).`);
+        console.error(`Last run: ${(0, history_1.describeLast)(coolNow.last)}`);
+        process.exit(2);
+    }
     const t0 = Date.now();
     const r = new report_1.Report();
     const code = await (0, scan_1.runScan)(opts, r, (m) => console.error(`▸ ${m}`));

@@ -92,9 +92,9 @@ const TLS_RE = /tls|ssl|certificate|\bhsts\b|cipher|protocol version|weak crypto
 const TAKEOVER_RE = /subdomain takeover|dangling|takeover/i;
 const RE_RE = /hardcoded|\baws\b|secret|private key|capability|dangerous permission|send_sms|process execution|dynamic code|reverse engineering|malicious|backdoor|trojan|\bminer\b|ransom/i;
 
-const DISC_PATHS = ["/.env", "/.git/config", "/wp-config.php.bak", "/backup.sql", "/db.sql", "/debug", "/phpinfo.php", "/actuator/env", "/swagger-ui.html", "/.aws/credentials"];
+export const DISC_PATHS = ["/.env", "/.git/config", "/wp-config.php.bak", "/backup.sql", "/db.sql", "/debug", "/phpinfo.php", "/actuator/env", "/swagger-ui.html", "/.aws/credentials"];
 
-function classifyDisclosure(path: string, body: string): string | null {
+export function classifyDisclosure(path: string, body: string): string | null {
   const b = body.slice(0, 100000);
   if (/^\s*[A-Za-z][\w.-]*\s*=/m.test(b) && /(secret|pass|pwd|api[_-]?key|token|aws_|dsn|db_|database_url)/i.test(b)) return "readable secrets/config file";
   if (/\[remote\s|ref:\s*refs\//i.test(b)) return "git configuration exposed";
@@ -105,7 +105,7 @@ function classifyDisclosure(path: string, body: string): string | null {
   return null;
 }
 
-function extractCreds(body: string): Creds[] {
+export function extractCreds(body: string): Creds[] {
   const users: string[] = [];
   const passes: string[] = [];
   for (const line of body.slice(0, 20000).split(/\r?\n/)) {

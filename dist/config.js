@@ -39,6 +39,8 @@ exports.DEFAULT_CONFIG = {
     llmEndpoints: [],
     llmNextIndex: 0,
     llmMode: "auto",
+    hackerMode: false,
+    scanCooldownSec: 60,
     proxyMode: "off",
     proxyUrl: "",
     scanMode: "auto",
@@ -108,6 +110,11 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.llmEndpoints = (0, researcher_1.normalizePool)([{ label: "Custom endpoint", url: out.llmEndpoint, enabled: true }]);
     }
     out.llmMode = (0, researcher_1.normalizeLlmMode)(r.llmMode);
+    if (typeof r.hackerMode === "boolean")
+        out.hackerMode = r.hackerMode;
+    const scd = parseInt(String(r.scanCooldownSec ?? ""), 10);
+    if (!Number.isNaN(scd))
+        out.scanCooldownSec = Math.min(3600, Math.max(0, scd));
     const lni = parseInt(String(r.llmNextIndex ?? ""), 10);
     if (!Number.isNaN(lni))
         out.llmNextIndex = Math.min(11, Math.max(0, lni));

@@ -28,6 +28,9 @@ export class Report {
   researcherMs = 0;
   /** Effective LLM mode for the run (auto resolved): lead | coordinate | scan. */
   researcherMode = "";
+  /** Full hacker mode outcome (credential reuse cracked surfaces). */
+  hackerCracked = false;
+  hackerDetail = "";
 
   add(sev: Sev, section: string, title: string, detail = ""): void {
     this.findings.push({ sev, section, title, detail });

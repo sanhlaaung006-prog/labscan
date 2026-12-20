@@ -11,6 +11,8 @@ import { planAttack, type ImportedFinding } from "./importer";
 import * as packets from "./packets";
 import * as aiattack from "./aiattack";
 import * as researcher from "./researcher";
+import * as hacker from "./hacker";
+import * as hist from "./history";
 import { SUBDOMAINS, PATHS_BIG, CREDS_DEFAULT, LOGIN_PATHS, type CredPair } from "./wordlists";
 
 export interface ScanOptions {
@@ -45,6 +47,7 @@ export interface ScanOptions {
   llmEndpoints?: researcher.LlmEndpointEntry[]; // rotating endpoint pool
   llmNextIndex?: number; // rotation cursor into the pool
   llmMode?: researcher.LlmMode; // auto = resolve per run (lead on FAILs/Attack, else coordinate); lead executes the LLM chain
+  hackerMode?: boolean; // full hacker mode: replay every found credential/result everywhere + strike all surfaces (time-boxed, authorised only)
 }
 
 export interface Target {
@@ -664,6 +667,8 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     }
   }
 
+  let aiExtraCreds: CredPair[] = [];
+
   // ---- AI multi-planned attacking: last stage, exploits everything above ----
   if (opts.aiAttack === false) {
     r.info("AI multi-attack", "AI multi-planned attacking skipped", "disabled in tools/settings");
@@ -692,7 +697,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       if (baseUrl && baseUrl.startsWith("https")) {
         try { const u = new URL(baseUrl); aiTlsPort = u.port ? parseInt(u.port, 10) : 443; } catch { aiTlsPort = 443; }
       }
-      await aiattack.runAiAttack(r, aiFindings, {
+      const aiCtx: aiattack.AiContext = {
         host: target.host, ip, isIp: !!target.isIp,
         openPorts: facts.openPorts.map((o) => o.port),
         baseUrl, tlsPort: aiTlsPort,
@@ -703,7 +708,9 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         maxLoginAttempts: Math.min(opts.labLoginMax ?? 250, Math.round(40 + aiFrac * 210)),
         subs: facts.subsFound ?? [],
         extraCreds: [],
-      }, { maxSteps: Math.round(4 + aiFrac * 12), step });
+      };
+      await aiattack.runAiAttack(r, aiFindings, aiCtx, { maxSteps: Math.round(4 + aiFrac * 12), step });
+      aiExtraCreds = aiCtx.extraCreds;
     }
   }
 
@@ -811,8 +818,69 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     }
   }
 
+  // ---- Full hacker mode: replay every credential/result found, strike everything (time-boxed) ----
+  let hackerCracked = false;
+  let hackerDetail = "";
+  if (opts.hackerMode) {
+    if (!opts.authorised) {
+      r.info("Full hacker mode", "Full hacker mode skipped \u2014 confirmation required", "tried-everything reuse + strikes need an authorised run (Max in Auto \u00b7 Attack mode with confirmation, or CLI --authorised --hacker)");
+    } else {
+      step("Full hacker mode: gathering every credential and result found so far");
+      const vault: CredPair[] = [];
+      const pushPair = (u: string, pw: string) => {
+        if (u && pw && !vault.some((e) => e.user === u && e.pass === pw)) vault.push({ user: u, pass: pw });
+      };
+      if (facts.loginFound) {
+        const ci = facts.loginFound.indexOf(":");
+        if (ci > 0) pushPair(facts.loginFound.slice(0, ci), facts.loginFound.slice(ci + 1));
+      }
+      for (const c of aiExtraCreds) pushPair(c.user, c.pass);
+      for (const f of r.findings) {
+        const m = f.detail.match(/credentials accepted:\s*(\S+?):(\S+)\s+at\s+/i);
+        if (m) pushPair(m[1], m[2]);
+      }
+      let hackerCreds: CredPair[] = CREDS_DEFAULT;
+      if (opts.credsText) {
+        const parsed = parseCredsText(opts.credsText);
+        if (parsed.length) hackerCreds = parsed;
+      }
+      const hFrac = isAttack
+        ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
+        : Math.min(1, Math.max(0, opts.effort - 2));
+      const hout = await hacker.runHackerMode(r, {
+        host: target.host, ip: ip || "", isIp: !!target.isIp,
+        openPorts: facts.openPorts.map((o) => o.port),
+        baseUrl,
+        loginForm: facts.discoveredLogin
+          ? { url: facts.discoveredLogin.url, userField: facts.discoveredLogin.userField, passField: facts.discoveredLogin.passField }
+          : null,
+        vault, defaultCreds: hackerCreds,
+        maxLoginAttempts: Math.min(opts.labLoginMax ?? 250, Math.round(40 + hFrac * 210)),
+        subs: facts.subsFound ?? [],
+      }, { step });
+      hackerCracked = hout.cracked;
+      hackerDetail = hout.crackedDetail;
+      r.hackerCracked = hout.cracked;
+      r.hackerDetail = hout.crackedDetail;
+    }
+  }
+
   r.info("Timing", "Total scan time", `${((Date.now() - scanStartedAt) / 1000).toFixed(1)} seconds (effort ${opts.effort})`);
   r.summary = buildSummary(r, target, facts);
+  // Scan memory: persist this operation (counts + cracked flag, never
+  // passwords) so LabScope remembers the target and enforces cooldown.
+  try {
+    hist.appendHistory({
+      ts: Date.now(), date: new Date().toISOString(),
+      target: target.display, targetKey: hist.targetKey(target.display),
+      mode: isAttack ? "attack" : "auto", effort: opts.effort, authorised: !!opts.authorised,
+      durationSec: Math.round(((Date.now() - scanStartedAt) / 1000) * 10) / 10,
+      counts: r.counts(),
+      topFails: r.findings.filter((f) => f.sev === "FAIL").slice(0, 5).map((f) => f.title),
+      cracked: hackerCracked, crackedDetail: hackerDetail,
+      llmMode: r.researcherMode || "", hackerMode: !!opts.hackerMode,
+    });
+  } catch { /* scan memory is best-effort */ }
   return 0;
 }
 

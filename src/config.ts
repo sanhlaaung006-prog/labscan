@@ -38,6 +38,8 @@ export interface LabConfig {
   llmEndpoints: LlmEndpointEntry[]; // rotating LLM endpoint pool (url + optional key/model per entry)
   llmNextIndex: number; // rotation cursor into llmEndpoints for the next researcher call
   llmMode: LlmMode; // auto (resolve per run) | lead (LLM plans chain) | coordinate (with AI) | scan (vuln review only)
+  hackerMode: boolean; // full hacker mode tool toggle: reuse found creds/results everywhere + strike all surfaces (time-boxed, authorised only)
+  scanCooldownSec: number; // same-target re-scan cooldown in seconds (0 = off; default 60) — scan memory saver
   proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
   proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
   scanMode: "auto" | "attack"; // UI/CLI default: auto (recon->tests->late attack) | attack (advanced methods first)
@@ -74,6 +76,8 @@ export const DEFAULT_CONFIG: LabConfig = {
   llmEndpoints: [],
   llmNextIndex: 0,
   llmMode: "auto",
+  hackerMode: false,
+  scanCooldownSec: 60,
   proxyMode: "off",
   proxyUrl: "",
   scanMode: "auto",
@@ -128,6 +132,9 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.llmEndpoints = normalizePool([{ label: "Custom endpoint", url: out.llmEndpoint, enabled: true }]);
   }
   out.llmMode = normalizeLlmMode(r.llmMode);
+  if (typeof r.hackerMode === "boolean") out.hackerMode = r.hackerMode;
+  const scd = parseInt(String(r.scanCooldownSec ?? ""), 10);
+  if (!Number.isNaN(scd)) out.scanCooldownSec = Math.min(3600, Math.max(0, scd));
   const lni = parseInt(String(r.llmNextIndex ?? ""), 10);
   if (!Number.isNaN(lni)) out.llmNextIndex = Math.min(11, Math.max(0, lni));
   const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);

@@ -3,4 +3,5 @@ node_modules/
 .DS_Store
 
 labscan.config.json
+labscan.history.json
 screenshots/

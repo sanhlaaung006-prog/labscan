@@ -435,6 +435,47 @@ export async function checkDockerApi(host: string, port = 2375): Promise<{ found
   }
 }
 
+/** FTP credential check for hacker-mode reuse: 230 = accepted. */
+export async function checkFtpLogin(host: string, port: number, pairs: Creds[], maxAttempts = 6): Promise<{ found: boolean; detail: string; pair?: Creds }> {
+  const list = pairs.filter((c) => c.user && c.pass).slice(0, Math.max(1, maxAttempts));
+  for (const c of list) {
+    const buf = await tcpTalk(host, port, [
+      { delay: 400, data: `USER ${c.user}\r\n` },
+      { delay: 500, data: `PASS ${c.pass}\r\n` },
+    ]);
+    if (/^230/m.test(buf)) return { found: true, detail: `FTP login accepted for ${c.user} (230)`, pair: c };
+  }
+  return { found: false, detail: `no working FTP credentials (${list.length} tried)` };
+}
+
+/** Redis AUTH check with candidate passwords from the credential vault. */
+export async function checkRedisAuth(host: string, port: number, passwords: string[], maxAttempts = 6): Promise<{ found: boolean; detail: string; password?: string }> {
+  const list = [...new Set(passwords.filter((pw) => pw && !/[\s\r\n]/.test(pw)))].slice(0, Math.max(1, maxAttempts));
+  for (const pw of list) {
+    const buf = await tcpTalk(host, port, [
+      { delay: 300, data: `AUTH ${pw}\r\n` },
+      { delay: 400, data: "PING\r\n" },
+    ]);
+    if (/\+OK/.test(buf) && /\+PONG/.test(buf)) return { found: true, detail: "Redis AUTH accepted a vault password \u2014 PING answered +PONG", password: pw };
+  }
+  return { found: false, detail: `no working Redis password (${list.length} tried)` };
+}
+
+/** SMTP AUTH LOGIN check with lab pairs (235 = accepted). */
+export async function checkSmtpLogin(host: string, port: number, pairs: Creds[], maxAttempts = 4): Promise<{ found: boolean; detail: string; pair?: Creds }> {
+  const list = pairs.filter((c) => c.user && c.pass).slice(0, Math.max(1, maxAttempts));
+  for (const c of list) {
+    const buf = await tcpTalk(host, port, [
+      { delay: 400, data: "EHLO lab.local\r\n" },
+      { delay: 500, data: "AUTH LOGIN\r\n" },
+      { delay: 400, data: `${Buffer.from(c.user).toString("base64")}\r\n` },
+      { delay: 400, data: `${Buffer.from(c.pass).toString("base64")}\r\n` },
+    ]);
+    if (/^235/m.test(buf)) return { found: true, detail: `SMTP AUTH accepted for ${c.user} (235)`, pair: c };
+  }
+  return { found: false, detail: `SMTP AUTH refused (${list.length} tried)` };
+}
+
 /**
  * DNS zone-transfer (AXFR) probe: hand-built DNS packet (type 252) over UDP
  * to the domain's authoritative NS. Large zones normally need TCP, so a
