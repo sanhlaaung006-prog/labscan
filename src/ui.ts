@@ -1125,6 +1125,16 @@ function aiCard(ev){
     ev.summary.forEach(function(sm){ html += "<li>" + esc(sm) + "</li>"; });
     html += "</ul>";
   }
+  if (ev.analyst && ev.analyst.chains && ev.analyst.chains.length){
+    html += '<div class="lbl" style="margin-top:12px">Attack chains (offensive analyst)</div><ul class="ai-actions">';
+    ev.analyst.chains.forEach(function(c){ html += "<li><b>" + esc(c.name) + "</b> (" + esc(c.confidence) + ") \u2014 " + esc(c.impact) + "</li>"; });
+    html += "</ul>";
+  }
+  if (ev.analyst && ev.analyst.nextActions && ev.analyst.nextActions.length){
+    html += '<div class="lbl" style="margin-top:12px">Smart next actions</div><ul class="ai-actions">';
+    ev.analyst.nextActions.forEach(function(a){ html += "<li>" + esc(a) + "</li>"; });
+    html += "</ul>";
+  }
   function sevLi(f){ return "<li><b>" + esc(f.sev) + "</b> " + esc(f.title) + (f.detail ? " \u2014 " + esc(f.detail) : "") + "</li>"; }
   html += '<div class="lbl" style="margin-top:14px">What we found</div>';
   if (fails.length || warns.length){
@@ -1970,6 +1980,7 @@ export function startUi(port = 8790): void {
               summary: r.summary,
               findings: r.findings,
               counts: r.counts(),
+              analyst: r.analyst,
               researcher: r.researcherText || "",
               researcherEndpoint: r.researcherEndpoint || "",
               researcherMs: r.researcherMs || 0,

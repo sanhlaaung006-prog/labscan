@@ -11,6 +11,34 @@ Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
 
 ## What's new in v15 (offensive security expansion)
 
+### v15 completion — payload lab, cloud testing, AI analyst, malware-sim injector
+
+- **Payload laboratory** (`payloadlab.ts`) — canonical SQLi/XSS/SSRF/LFI/CMDi test payloads × 6
+  encodings (base64, hex, unicode, double-base64, reverse) with guaranteed round-trip, plus
+  5 WAF-evasion variants per payload (case-mixing, SQL comments, JS concat, unicode, URL encode),
+  each with a provable decoder. `buildLabPackage()` writes the corpus to disk (116 files).
+- **Malware/trojan/RAT/cryptojacker injector** — `MALWARE_SIMS` adds four **inert detection-test
+  samples** (EICAR-style) to the RE/APK injector: trojan dropper, RAT stub, cryptojacker,
+  generic malware loader. By construction they are lab-only (`.invalid`/`.test` hosts, bounded
+  loops, no-op remote calls, no persistence) — built to test AV/EDR/YARA detections and train
+  reverse engineers on authorised labs. Self-tests assert **both** detectability (RE markers)
+  **and** inertness (no live indicators). `reverse.ts` gained three calibrated detector rows
+  (cryptominer / RAT / trojan-dropper patterns).
+- **Advanced security testing — cloud & infrastructure** (`cloudsec.ts`) — passive GET-only
+  suite through the shared engine: SSRF→cloud-metadata, public S3/GCS/Azure/Firebase listings,
+  unauthenticated Kubernetes API, unauthenticated Docker API, cloud credential file exposure.
+- **AI offensive analyst** (`aianalyst.ts`) — deterministic finding→chain reasoning (10 chain
+  rules: credential replay, data-store takeover, source disclosure, IDOR privesc, cloud
+  credential theft, session hijack, trojanised build, schema takeover, token replay, phishing
+  relay) with confidence, verification steps, remediation, smart next actions, and plain-language
+  lines merged into the Smart analysis card.
+- **Integration** — the web-exploitation, API-testing and SecretHunter modules are now wired
+  into the scan pipeline (they existed but were not called); new CLI toggles
+  `--no-webexploit / --no-apitest / --no-secrethunter / --no-cloudsec / --no-payloadlab`;
+  the UI Smart analysis card shows **Attack chains** and **Smart next actions**.
+
+
+
 - **Web exploitation engine** (`webexploit.ts`) — server-error SQLi probes, XSS sink reflection (incl. `javascript:` URI in hrefs), path traversal wordlist, SSRF redirect-detection, `.env`/`.git`/backup exposure paths. All in-scope, replayable, evidence-carrying.
 - **API attack testing** (`apitest.ts`) — JS-derived endpoint discovery, GraphQL (GET + POST, introspection `__typename` litmus, batch-query stripping), IDOR/BOLA pairs (`/api/user/1`→`/2`, Bearer kept), POST-based auth tests (`/api/login` weak-password spray, `/api/register`), gRPC/grpc-web detection. Mutating checks run only on authorised Max or hacker-chain runs and are labelled passive otherwise.
 - **SecretHunter** (`secretshunter.ts` + `jsanalyse.ts`) — cross-file credential correlation (host↔user↔pass triples), IDOR-pair generation, login-form detection with weak-autocomplete labels, replayable lab strikes; JS analysis decodes `atob`, extracts "Authorization: Bearer" and JWTs.

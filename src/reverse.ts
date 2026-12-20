@@ -169,6 +169,9 @@ const SUSPICIOUS: { re: RegExp; label: string; high: boolean }[] = [
   { re: /Ljava\/net\/Socket;|Lokhttp3\/|Ljava\/net\/HttpURLConnection;/, label: "network client APIs", high: false },
   { re: /Frida|frida-server|objection|substrate/, label: "hooking-framework references (Frida/Substrate)", high: false },
   { re: /RootBeer|isRooted|checkRoot|goldfish|ranchu/, label: "root/emulator detection checks", high: false },
+  { re: /stratum\+tcp:\/\/|stratum\+ssl:\/\/|xmrig|cryptonight|coinhive|hashrate/i, label: "cryptominer patterns", high: true },
+  { re: /keylog|screenshotCapture|reverseShell|remoteShell/, label: "remote-access tool (RAT) patterns", high: true },
+  { re: /dropperStage|stageTwo|payloadDropper|installPayload|hideIcon|trojanized/, label: "trojan dropper patterns", high: true },
 ];
 
 const HIGH_PERMS = new Set([
@@ -179,7 +182,7 @@ const HIGH_PERMS = new Set([
   "android.permission.CAMERA", "android.permission.READ_PHONE_STATE",
 ]);
 
-function detectFormat(buf: Buffer, name: string, entries: ZipEntry[] | null): string {
+function detectFormat(buf: Buffer, name = "", entries: ZipEntry[] | null = null): string {
   const lower = name.toLowerCase();
   if (entries) {
     if (entries.some((e) => e.name === "AndroidManifest.xml")) return "APK (Android package)";
@@ -216,7 +219,7 @@ function uniqSorted(values: string[]): string[] {
   return [...new Set(values)];
 }
 
-export function analyzeBuffer(buf: Buffer, name: string): ReAnalysis {
+export function analyzeBuffer(buf: Buffer, name = ""): ReAnalysis {
   const sha256 = createHash("sha256").update(buf).digest("hex");
   const ent = entropy(buf);
   const entries = parseZip(buf);

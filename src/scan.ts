@@ -1,6 +1,12 @@
 import { Report, type Sev } from "./report";
 import * as netx from "./net";
 import * as httpx from "./http";
+import * as webexploit from "./webexploit";
+import * as apitest from "./apitest";
+import * as secretshunter from "./secretshunter";
+import * as cloudsec from "./cloudsec";
+import * as payloadlab from "./payloadlab";
+import * as aianalyst from "./aianalyst";
 import * as brute from "./brute";
 import { runOperator } from "./operator";
 import { getCapabilities } from "./device";
@@ -46,6 +52,11 @@ export interface ScanOptions {
   llmEndpoints?: researcher.LlmEndpointEntry[]; // rotating endpoint pool
   llmNextIndex?: number; // rotation cursor into the pool
   llmMode?: researcher.LlmMode; // auto = resolve per run (lead on FAILs/Attack, else coordinate); lead executes the LLM chain
+  webexploit?: boolean; // tool toggle: active web exploitation suite; default true
+  apitest?: boolean; // tool toggle: API attack testing; default true
+  secretHunter?: boolean; // tool toggle: client-side secret discovery; default true
+  cloudSec?: boolean; // tool toggle: cloud/infrastructure exposure checks; default true
+  payloadLab?: boolean; // tool toggle: build the payload-lab test package; default true
   hackerMode?: boolean; // full hacker mode: replay every found credential/result everywhere + strike all surfaces (time-boxed, authorised only)
 }
 
@@ -463,6 +474,49 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     facts.operatorActions = op.actions;
   }
 
+  // ---- 4b. Offensive security modules (secrets, web exploit, API tests, cloud) ----
+  if (baseUrl) {
+    const modCtx = { baseUrl, target: target.display, authorised: opts.authorised, effort: opts.effort };
+    const fetcher = async (url: string) => {
+      const res = await netx.proxyFetch(url, { redirect: "manual" });
+      const headers: Record<string, string> = {};
+      res.headers.forEach((v: string, k: string) => { headers[k.toLowerCase()] = v; });
+      return { status: res.status, headers, body: (await res.text().catch(() => "")).slice(0, 300_000) };
+    };
+    if (opts.secretHunter !== false) {
+      step("SecretHunter: client-side secret discovery");
+      try {
+        const rep = await secretshunter.huntUrl(baseUrl, fetcher);
+        if (rep.hits.length) {
+          for (const line of secretshunter.describeHits(rep.hits).slice(0, 20)) r.fail("SecretHunter", line);
+          r.fail("SecretHunter", `${rep.hits.length} secret(s) found in client-side surfaces`, `values redacted — ${rep.scanned.length} source(s) scanned`);
+        } else {
+          r.pass("SecretHunter", "No hardcoded secrets found in client-side surfaces", `${rep.scanned.length} source(s) scanned`);
+        }
+      } catch (e) {
+        r.info("SecretHunter", "Secret scan failed", String(e));
+      }
+    }
+    if (opts.webexploit !== false && opts.effort >= 1) {
+      step("web exploitation engine");
+      try {
+        await webexploit.runWebExploit(modCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+      } catch (e) { r.info("Web exploitation", "Suite failed", String(e)); }
+    }
+    if (opts.apitest !== false && opts.effort >= 1.2) {
+      step("API attack testing");
+      try {
+        await apitest.runApiTests(modCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+      } catch (e) { r.info("API testing", "Suite failed", String(e)); }
+    }
+    if (opts.cloudSec !== false && opts.effort >= 1.2) {
+      step("cloud & infrastructure checks");
+      try {
+        await cloudsec.runCloudSec(modCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
+      } catch (e) { r.info("Cloud & infrastructure", "Suite failed", String(e)); }
+    }
+  }
+
   // ---- 5. Brute-force phases (MAX effort, authorised only) ----
   if (opts.effort > 2) {
     step(`brute-force phases (effort ${opts.effort})`);
@@ -853,7 +907,26 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
   }
 
   r.info("Timing", "Total scan time", `${((Date.now() - scanStartedAt) / 1000).toFixed(1)} seconds (effort ${opts.effort})`);
-  r.summary = buildSummary(r, target, facts);
+  // ---- 8b. Payload laboratory + AI offensive analyst ----
+  if (opts.payloadLab !== false && opts.effort > 1) {
+    step("payload laboratory: building lab package");
+    try {
+      const pkg = payloadlab.buildLabPackage();
+      r.info("Payload laboratory", "Lab test package generated",
+        `${pkg.files.length} files (${pkg.index.payloads} payloads x encodings/WAF variants, ${pkg.index.sims} inert malware sims) in ${pkg.dir}`);
+    } catch (e) {
+      r.info("Payload laboratory", "Package generation failed", String(e));
+    }
+  }
+  const analyst = aianalyst.analyse(r.findings);
+  for (const c of analyst.chains) {
+    r.info("Offensive analyst", c.name, `${c.confidence} confidence — ${c.impact}`);
+  }
+  if (analyst.nextActions.length) {
+    r.info("Offensive analyst", "Smart next actions", analyst.nextActions.slice(0, 3).join(" \u00b7 "));
+  }
+  r.analyst = analyst;
+  r.summary = buildSummary(r, target, facts).concat(analyst.lines);
   // Scan memory: persist this operation (counts + cracked flag, never
   // passwords) so LabScope remembers the target and enforces cooldown.
   try {

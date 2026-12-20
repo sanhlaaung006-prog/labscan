@@ -32,7 +32,7 @@ module.exports = async function run() {
   check("zip roundtrip zero-length entry", back.some((e) => e.name === "empty-ish.txt"));
 
   // --- payload registry ---
-  check("payload registry has 6 payloads", ab.INJECT_PAYLOADS.length === 6);
+  check("payload registry has 10 payloads (6 lab + 4 malware sims)", ab.INJECT_PAYLOADS.length === 10);
   check("payloadById works", ab.payloadById("beacon") && ab.payloadById("beacon").simulates.length > 0);
 
   // --- web2apk from inline html (auto healing + decisions + self-test) ---

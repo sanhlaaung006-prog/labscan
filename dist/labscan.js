@@ -50,6 +50,8 @@ function usage() {
         "  --proxy-url <url>     socks5:// or http:// proxy URL for custom mode",
         "  --tor                 shortcut for --proxy-mode tor-auto",
         "  --no-reverse          skip automated RE triage of artifacts (or config)",
+        "  --no-webexploit / --no-apitest / --no-secrethunter / --no-cloudsec / --no-payloadlab",
+        "                         skip individual offensive-security modules",
         "  --analyze <file>      reverse-engineering triage of a local file, then exit",
         "  --analyze-url <url>   RE triage of a remote sample (honours proxy flags)",
         "  --import-report <f>   attack mode: LabScope JSON/Markdown/text report to target its findings",
@@ -83,6 +85,7 @@ function parseArgs(argv) {
         subdomains: cfg.subdomains, paths: cfg.paths,
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
         exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
+        webexploit: true, apitest: true, secretHunter: true, cloudSec: true, payloadLab: true,
         reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
         dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode, hackerMode: cfg.hackerMode,
         ui: false, uiPort: 8790,
@@ -216,6 +219,21 @@ function parseArgs(argv) {
                 break;
             case "--tor":
                 a.proxyMode = "tor-auto";
+                break;
+            case "--no-webexploit":
+                a.webexploit = false;
+                break;
+            case "--no-apitest":
+                a.apitest = false;
+                break;
+            case "--no-secrethunter":
+                a.secretHunter = false;
+                break;
+            case "--no-cloudsec":
+                a.cloudSec = false;
+                break;
+            case "--no-payloadlab":
+                a.payloadLab = false;
                 break;
             case "--no-reverse":
                 a.reverse = false;
@@ -411,6 +429,8 @@ async function main() {
         timeoutMs: args.timeoutMs,
         subdomains: args.subdomains,
         paths: args.paths,
+        webexploit: args.webexploit, apitest: args.apitest, secretHunter: args.secretHunter,
+        cloudSec: args.cloudSec, payloadLab: args.payloadLab,
         whois: args.whois,
         tls: args.tls,
         deepHttp: args.deepHttp,

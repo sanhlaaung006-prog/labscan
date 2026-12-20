@@ -1,5 +1,7 @@
 export type Sev = "PASS" | "WARN" | "FAIL" | "INFO";
 
+import type { AnalystReport } from "./aianalyst";
+
 export interface Finding {
   sev: Sev;
   section: string;
@@ -24,6 +26,7 @@ export class Report {
   findings: Finding[] = [];
   /** LLM researcher reply (keyless endpoint coordination), when enabled. */
   researcherText = "";
+  analyst?: AnalystReport;
   researcherEndpoint = "";
   researcherMs = 0;
   /** Effective LLM mode for the run (auto resolved): lead | coordinate | scan. */

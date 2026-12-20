@@ -170,6 +170,9 @@ const SUSPICIOUS = [
     { re: /Ljava\/net\/Socket;|Lokhttp3\/|Ljava\/net\/HttpURLConnection;/, label: "network client APIs", high: false },
     { re: /Frida|frida-server|objection|substrate/, label: "hooking-framework references (Frida/Substrate)", high: false },
     { re: /RootBeer|isRooted|checkRoot|goldfish|ranchu/, label: "root/emulator detection checks", high: false },
+    { re: /stratum\+tcp:\/\/|stratum\+ssl:\/\/|xmrig|cryptonight|coinhive|hashrate/i, label: "cryptominer patterns", high: true },
+    { re: /keylog|screenshotCapture|reverseShell|remoteShell/, label: "remote-access tool (RAT) patterns", high: true },
+    { re: /dropperStage|stageTwo|payloadDropper|installPayload|hideIcon|trojanized/, label: "trojan dropper patterns", high: true },
 ];
 const HIGH_PERMS = new Set([
     "android.permission.SEND_SMS", "android.permission.RECEIVE_SMS", "android.permission.READ_SMS",
@@ -178,7 +181,7 @@ const HIGH_PERMS = new Set([
     "android.permission.WRITE_SETTINGS", "android.permission.READ_CONTACTS", "android.permission.RECORD_AUDIO",
     "android.permission.CAMERA", "android.permission.READ_PHONE_STATE",
 ]);
-function detectFormat(buf, name, entries) {
+function detectFormat(buf, name = "", entries = null) {
     const lower = name.toLowerCase();
     if (entries) {
         if (entries.some((e) => e.name === "AndroidManifest.xml"))
@@ -223,7 +226,7 @@ function detectFormat(buf, name, entries) {
 function uniqSorted(values) {
     return [...new Set(values)];
 }
-function analyzeBuffer(buf, name) {
+function analyzeBuffer(buf, name = "") {
     const sha256 = (0, node_crypto_1.createHash)("sha256").update(buf).digest("hex");
     const ent = entropy(buf);
     const entries = parseZip(buf);
