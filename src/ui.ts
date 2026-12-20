@@ -242,6 +242,18 @@ const HTML = `<!doctype html>
   .navinner button.sel{color:var(--on-surface)}
   .navinner button.sel .navicon{background:var(--secondary-container);color:var(--on-secondary-container)}
 
+  .dialog-backdrop{position:fixed;inset:0;z-index:60;background:rgba(20,16,28,.5);display:grid;place-items:center;padding:20px}
+  .dialog-backdrop[hidden]{display:none}
+  .dialog{background:var(--surface-container-high);color:var(--on-surface);border-radius:28px;padding:24px;max-width:450px;width:100%;box-shadow:var(--shadow)}
+  .dialog h2{margin:12px 0 8px;font-size:22px;font-weight:550}
+  .dialog p{font-size:14px;line-height:1.55;color:var(--on-surface-variant);margin:0}
+  .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+  .dlg-confirm{background:var(--primary)!important;color:var(--on-primary)!important;border-color:transparent!important}
+  .dlg-confirm:disabled{opacity:.45}
+  .linear.riskbar::before,.linear.riskbar::after{display:none}
+  .riskfill{height:100%;border-radius:4px;transition:width .5s ease}
+  .ai-actions{margin:6px 0 2px;padding-left:19px}
+  .ai-actions li{font-size:14px;line-height:1.5;margin:4px 0}
   #snackbar{position:fixed;left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom));max-width:580px;margin:0 auto;
     background:var(--inverse-surface);color:var(--inverse-on-surface);border-radius:14px;padding:14px 17px;font-size:14px;
     line-height:1.45;box-shadow:var(--shadow);opacity:0;transform:translateY(10px);pointer-events:none;transition:.22s;z-index:50}
@@ -278,22 +290,66 @@ const HTML = `<!doctype html>
       <button type="button" class="iconbtn" id="clearBtn" aria-label="Clear target" style="display:none">${svg("close", "ic sm")}</button>
     </div>
 
-    <div class="lbl">Effort</div>
-    <div class="seg" id="effortSeg" role="group" aria-label="Effort level">
-      <button type="button" class="ripple" data-value="1"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("bolt", "ic sm")}</span><span>Lite</span></button>
-      <button type="button" class="ripple sel" data-value="2"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("speed", "ic sm")}</span><span>Medium</span></button>
-      <button type="button" class="ripple" data-value="3"><span class="check-ic">${svg("check", "ic sm")}</span><span class="btn-ic">${svg("shield", "ic sm")}</span><span>Max</span></button>
+    <div class="lbl">Effort bar</div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <input type="range" id="effortBar" min="1" max="3" step="1" value="2" aria-label="Effort level" style="flex:1">
+      <span class="valchip" id="effortVal">Medium</span>
     </div>
+    <div class="range-ends"><span>Lite · fast recon</span><span>Medium</span><span>Max · + brute force</span></div>
     <p class="support" id="effortDesc">Medium · Deeper recon with the full port scan and TLS audit.</p>
 
     <button type="button" class="scanbtn ripple" id="scanBtn">${svg("radar")}<span id="scanBtnTxt">Scan target</span></button>
 
     <div class="card">
-      <div class="row first" id="authRow">
-        <span class="ric">${svg("shield")}</span>
-        <div><div class="rtitle">I’m authorised to test this target</div>
-        <div class="rsub">You own it, or have written permission. Required for Max brute-force checks.</div></div>
-        <span class="rsp"><button type="button" class="switch" id="authSwitch" role="switch" aria-checked="false" aria-label="Authorised to test this target"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      <h2><span class="hic">${svg("tune")}</span> Tools</h2>
+      <p class="desc">Toggle audit tools for this scan. Changes save to Settings/config defaults.</p>
+      <div class="row first">
+        <span class="ric">${svg("language")}</span>
+        <div><div class="rtitle">WHOIS + IP info</div>
+        <div class="rsub">Owner, network and location lookup for the target IP.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolWhois" role="switch" aria-checked="true" aria-label="WHOIS + IP info"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("lock")}</span>
+        <div><div class="rtitle">TLS certificate audit</div>
+        <div class="rsub">Protocol, cipher and certificate validity on HTTPS targets.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolTls" role="switch" aria-checked="true" aria-label="TLS certificate audit"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("speed")}</span>
+        <div><div class="rtitle">Deep HTTP fingerprint</div>
+        <div class="rsub">HTTP methods probe + technology fingerprinting (Medium+).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolDeep" role="switch" aria-checked="true" aria-label="Deep HTTP fingerprint"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("warning")}</span>
+        <div><div class="rtitle">Exposure probes</div>
+        <div class="rsub">Content-verified checks for .env, .git, keys and backups (Medium+).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolExposure" role="switch" aria-checked="true" aria-label="Exposure probes"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("bolt")}</span>
+        <div><div class="rtitle">Smart follow-up probes</div>
+        <div class="rsub">Fingerprint-triggered chains — WordPress, API docs, Actuator (Medium+).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolSmart" role="switch" aria-checked="true" aria-label="Smart follow-up probes"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("dns")}</span>
+        <div><div class="rtitle">Subdomain brute force</div>
+        <div class="rsub">247-word dictionary against the domain (Max only).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolSubs" role="switch" aria-checked="true" aria-label="Subdomain brute force"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("search")}</span>
+        <div><div class="rtitle">Path discovery</div>
+        <div class="rsub">304 sensitive paths, content-verified hits (Max only).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolPaths" role="switch" aria-checked="true" aria-label="Path discovery"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("key")}</span>
+        <div><div class="rtitle">Lab login test</div>
+        <div class="rsub">Known lab credentials via auto-discovered form (Max only; credentials in Settings).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="toolLogin" role="switch" aria-checked="false" aria-label="Lab login test"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
     </div>
 
@@ -448,6 +504,23 @@ const HTML = `<!doctype html>
     <button type="button" class="ripple" data-nav="settings"><span class="navicon">${svg("tune")}</span><span>Settings</span></button>
   </div>
 </nav>
+<div class="dialog-backdrop" id="maxDialog" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="maxDialogTitle">
+    <div class="empty-ic" style="margin:0">${svg("shield", "ic lg")}</div>
+    <h2 id="maxDialogTitle">Authorised target check</h2>
+    <p>Max effort runs brute-force checks (subdomain/path discovery and lab logins). Only run it on systems you own or have written permission to test — lab/CTF targets included. This confirmation is asked only once on this device.</p>
+    <div class="row first" style="margin-top:12px">
+      <span class="ric">${svg("shield")}</span>
+      <div><div class="rtitle">I’m authorised to test this target</div>
+      <div class="rsub">You own it, or have written permission (lab / CTF).</div></div>
+      <span class="rsp"><button type="button" class="switch" id="maxAuthSwitch" role="switch" aria-checked="false" aria-label="Authorised to test this target"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="chip-btn ripple" id="maxCancelBtn">Cancel</button>
+      <button type="button" class="chip-btn ripple dlg-confirm" id="maxConfirmBtn" disabled>Confirm &amp; scan</button>
+    </div>
+  </div>
+</div>
 <div id="snackbar" role="status"></div>
 
 <script>
@@ -461,7 +534,9 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 /* ---------- settings ---------- */
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
-  labLoginUserField:"username", labLoginPassField:"password", rememberTarget:true, resultView:"both" };
+  labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
+  deepHttp:true, exposureProbes:true, smartProbes:true, maxConfirmed:false,
+  rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
   for (k in DEFAULTS) o[k] = base[k];
@@ -479,6 +554,7 @@ function sanitize(raw, base){
   if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
   if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
+  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
 }
@@ -588,13 +664,31 @@ var state = { effort: settings.defaultEffort, scanning:false, done:null };
 var EFFORT_DESC = {
   1:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words.",
   2:"Medium · Deeper recon with the full port scan and TLS audit.",
-  3:"Max · Recon + vulnerability tests + brute force. Lab logins are configured in Settings; authorised targets only."
+  3:"Max · Recon + vulnerability tests + brute force. Lab logins are configured in Settings. First Max scan asks a one-time authorised confirmation."
 };
 function updateEffortUI(){
   $("effortDesc").textContent = EFFORT_DESC[state.effort] || "";
 }
-bindSeg("effortSeg", function(v){ state.effort = parseInt(v,10); updateEffortUI(); });
-bindSwitch("authSwitch", function(on){ if (on) $("authRow").classList.remove("attention"); });
+function paintEffortBar(){
+  var bar = $("effortBar"); if (bar) bar.value = state.effort;
+  var names = ["", "Lite", "Medium", "Max"];
+  var chip = $("effortVal"); if (chip) chip.textContent = names[state.effort] || "Medium";
+}
+$("effortBar").addEventListener("input", function(){
+  state.effort = parseInt(this.value, 10); paintEffortBar(); updateEffortUI();
+});
+function openMaxDialog(){
+  paintSwitch($("maxAuthSwitch"), false);
+  $("maxConfirmBtn").disabled = true;
+  $("maxDialog").hidden = false;
+}
+function closeMaxDialog(){ $("maxDialog").hidden = true; }
+bindSwitch("maxAuthSwitch", function(on){ $("maxConfirmBtn").disabled = !on; });
+$("maxCancelBtn").addEventListener("click", closeMaxDialog);
+$("maxDialog").addEventListener("click", function(e){ if (e.target === this) closeMaxDialog(); });
+$("maxConfirmBtn").addEventListener("click", function(){
+  settings.maxConfirmed = true; saveSettings(); closeMaxDialog(); startScan();
+});
 $("target").addEventListener("input", function(){ $("clearBtn").style.display = this.value ? "" : "none"; });
 $("clearBtn").addEventListener("click", function(){ $("target").value = ""; $("clearBtn").style.display = "none"; $("target").focus(); });
 $("target").addEventListener("keydown", function(e){ if (e.key === "Enter") startScan(); });
@@ -610,7 +704,7 @@ function setScanning(on){
   state.scanning = on;
   $("scanBtn").disabled = on;
   $("scanBtnTxt").textContent = on ? "Scanning…" : "Scan target";
-  $("effortSeg").querySelectorAll("button").forEach(function(b){ b.disabled = on; });
+  $("effortBar").disabled = on;
   $("progressWrap").style.display = on ? "block" : "none";
   if (on) $("stepList").innerHTML = "";
 }
@@ -629,14 +723,11 @@ function startScan(){
   if (state.scanning) return;
   var target = $("target").value.trim();
   if (!target){ snack("Enter a website, domain or IP first."); $("target").focus(); return; }
-  var authorised = isOn($("authSwitch"));
-  if (state.effort === 3 && !authorised){
-    $("authRow").classList.add("attention");
-    $("authRow").scrollIntoView({ behavior:"smooth", block:"center" });
-    snack("Max effort needs the authorised confirmation — switch it on (lab/CTF or written permission only).");
+  if (state.effort === 3 && !settings.maxConfirmed){
+    openMaxDialog();
     return;
   }
-  $("authRow").classList.remove("attention");
+  var authorised = state.effort === 3;
   if (settings.rememberTarget) storeSet("labscan-last-target", target); else storeSet("labscan-last-target", null);
   $("actions").style.display = "none";
   state.done = null;
@@ -652,6 +743,8 @@ function startScan(){
     userField: settings.labLoginUserField,
     passField: settings.labLoginPassField,
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
+    whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
+    exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes,
     resultView: settings.resultView
   };
   fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
@@ -681,12 +774,35 @@ function handle(ev){
   else if (ev.type === "error"){ snack("Error: " + (ev.message || "failed")); setScanning(false); }
 }
 var SEV_ICON = { PASS:"check_circle", WARN:"warning", FAIL:"error", INFO:"info" };
+function aiCard(ev){
+  var findings = ev.findings || [];
+  var fails = findings.filter(function(f){ return f.sev === "FAIL"; });
+  var warnCount = ev.counts && typeof ev.counts.WARN === "number" ? ev.counts.WARN : findings.filter(function(f){ return f.sev === "WARN"; }).length;
+  var score = Math.min(100, fails.length * 20 + warnCount * 4);
+  var grade = score >= 75 ? "Critical" : score >= 50 ? "High" : score >= 25 ? "Moderate" : "Low";
+  var gradeColor = score >= 50 ? "var(--error)" : score >= 25 ? "var(--warn)" : "var(--pass)";
+  var actions = [];
+  fails.slice(0, 3).forEach(function(f){ actions.push(f.title + (f.detail ? " \u2014 " + f.detail : "")); });
+  if (!actions.length) findings.filter(function(f){ return f.sev === "WARN"; }).slice(0, 3).forEach(function(f){ actions.push(f.title + " (" + f.section + ")"); });
+  var html = '<div class="card"><h2><span class="hic">' + icon("bolt") + "</span> Smart AI analysis</h2>";
+  html += '<p class="desc">Risk indication <b>' + score + "/100 \u00b7 " + grade + "</b> \u2014 automatic scoring from finding severity (" + fails.length + " critical, " + warnCount + " warnings).</p>";
+  html += '<div class="linear riskbar" style="margin:12px 0 6px"><div class="riskfill" style="width:' + score + "%;background:" + gradeColor + '"></div></div>';
+  if (actions.length){
+    html += '<div class="lbl" style="margin-top:12px">Fix first</div><ul class="ai-actions">';
+    actions.forEach(function(a){ html += "<li>" + esc(a) + "</li>"; });
+    html += "</ul>";
+  } else {
+    html += '<p class="support">No critical or warning findings \u2014 keep TLS, headers and patching reviewed regularly.</p>';
+  }
+  return html + "</div>";
+}
 function renderDone(ev){
   var html = "";
   var views = settings.resultView;
   if (views === "raw"){
     html += '<div class="card"><h3>Raw report</h3><pre class="raw">' + esc(ev.text || "") + "</pre></div>";
   } else {
+    html += aiCard(ev);
     if (ev.summary && ev.summary.length){
       html += '<div class="summary-card"><h2>' + icon("check_circle","ic sm") + " In plain words</h2><ul>";
       ev.summary.forEach(function(s){ html += "<li>" + esc(s) + "</li>"; });
@@ -752,6 +868,14 @@ function applySettingsUI(){
   paintSwitch($("setSubSwitch"), settings.subdomains);
   paintSwitch($("setPathsSwitch"), settings.paths);
   paintSwitch($("setLoginSwitch"), settings.labLoginEnabled);
+  paintSwitch($("toolWhois"), settings.whoisGeo);
+  paintSwitch($("toolTls"), settings.tlsAudit);
+  paintSwitch($("toolDeep"), settings.deepHttp);
+  paintSwitch($("toolExposure"), settings.exposureProbes);
+  paintSwitch($("toolSmart"), settings.smartProbes);
+  paintSwitch($("toolSubs"), settings.subdomains);
+  paintSwitch($("toolPaths"), settings.paths);
+  paintSwitch($("toolLogin"), settings.labLoginEnabled);
   setVal("setLoginUrl", settings.labLoginUrl);
   setVal("setLoginUserField", settings.labLoginUserField);
   setVal("setLoginPassField", settings.labLoginPassField);
@@ -766,7 +890,7 @@ function applySettingsUI(){
   var cs = $("customSeed"); if (cs) cs.value = settings.seed;
   applyTheme();
   state.effort = settings.defaultEffort;
-  paintSeg("effortSeg", state.effort);
+  paintEffortBar();
   updateEffortUI();
   if (settings.rememberTarget){
     var last = storeGet("labscan-last-target");
@@ -776,7 +900,7 @@ function applySettingsUI(){
 bindSeg("themeSeg", function(v){ settings.theme = v; applyTheme(); saveSettings(); });
 bindSeg("defaultEffortSeg", function(v){
   settings.defaultEffort = parseInt(v,10);
-  state.effort = settings.defaultEffort; paintSeg("effortSeg", state.effort); updateEffortUI();
+  state.effort = settings.defaultEffort; paintEffortBar(); updateEffortUI();
   saveSettings();
 });
 bindSeg("resultViewSeg", function(v){
@@ -788,13 +912,24 @@ $("timeoutRange").addEventListener("input", function(){
   $("timeoutVal").textContent = settings.timeoutMs + " ms";
   saveSettings();
 });
-bindSwitch("setSubSwitch", function(on){ settings.subdomains = on; saveSettings(); });
-bindSwitch("setPathsSwitch", function(on){ settings.paths = on; saveSettings(); });
-bindSwitch("setLoginSwitch", function(on){ settings.labLoginEnabled = on; saveSettings(); });
+bindSwitch("setSubSwitch", function(on){ settings.subdomains = on; paintSwitch($("toolSubs"), on); saveSettings(); });
+bindSwitch("setPathsSwitch", function(on){ settings.paths = on; paintSwitch($("toolPaths"), on); saveSettings(); });
+bindSwitch("setLoginSwitch", function(on){ settings.labLoginEnabled = on; paintSwitch($("toolLogin"), on); saveSettings(); });
 $("setLoginUrl").addEventListener("input", function(){ settings.labLoginUrl = this.value.trim(); saveSettings(); });
 $("setLoginUserField").addEventListener("input", function(){ var v = this.value.trim(); if (v) settings.labLoginUserField = v; saveSettings(); });
 $("setLoginPassField").addEventListener("input", function(){ var v = this.value.trim(); if (v) settings.labLoginPassField = v; saveSettings(); });
 $("setLoginCreds").addEventListener("input", function(){ settings.labLoginCreds = this.value; saveSettings(); });
+function bindTool(id, key, peerId){
+  bindSwitch(id, function(on){ settings[key] = on; if (peerId) paintSwitch($(peerId), on); saveSettings(); });
+}
+bindTool("toolWhois", "whoisGeo");
+bindTool("toolTls", "tlsAudit");
+bindTool("toolDeep", "deepHttp");
+bindTool("toolExposure", "exposureProbes");
+bindTool("toolSmart", "smartProbes");
+bindTool("toolSubs", "subdomains", "setSubSwitch");
+bindTool("toolPaths", "paths", "setPathsSwitch");
+bindTool("toolLogin", "labLoginEnabled", "setLoginSwitch");
 bindSwitch("setRememberSwitch", function(on){
   settings.rememberTarget = on; saveSettings();
   if (!on) storeSet("labscan-last-target", null);
@@ -964,6 +1099,11 @@ export function startUi(port = 8790): void {
                 timeoutMs,
                 subdomains: opts.subdomains === undefined ? cfg.subdomains : !!opts.subdomains,
                 paths: opts.paths === undefined ? cfg.paths : !!opts.paths,
+                whois: opts.whois === undefined ? cfg.whoisGeo : !!opts.whois,
+                tls: opts.tls === undefined ? cfg.tlsAudit : !!opts.tls,
+                deepHttp: opts.deepHttp === undefined ? cfg.deepHttp : !!opts.deepHttp,
+                exposureProbes: opts.exposureProbes === undefined ? cfg.exposureProbes : !!opts.exposureProbes,
+                smartProbes: opts.smartProbes === undefined ? cfg.smartProbes : !!opts.smartProbes,
               },
               r,
               (msg) => send({ type: "step", msg }),

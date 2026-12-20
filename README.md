@@ -186,3 +186,24 @@ built-in 73-pair list), `labLoginUrl` (blank = auto-discover),
 is still accepted as an alias for `labLoginEnabled`. CLI: `--brute-login`
 forces on, `--no-brute-login` forces off, `--creds` overrides the config
 credentials.
+
+## Effort bar, Tools toggles & one-time Max confirmation
+
+- The authorised switch was removed from the Scan screen. The first Max
+  scan pops a one-time **“Authorised target check”** dialog; once confirmed
+  on a device it does not pop again (`maxConfirmed` in the config — reset
+  it via Settings → Reset defaults). The scanner itself still refuses
+  brute-force phases unless that confirmation has been given.
+- **Effort bar** on the main screen: a slider (Lite ↔ Medium ↔ Max) with a
+  value chip, tick labels and a plain-language description.
+- **Tools card** on the main interface: toggle WHOIS+IP info, TLS audit,
+  deep HTTP fingerprint, exposure probes, smart follow-up probes,
+  subdomain brute force, path discovery and the lab login test. Toggles
+  sync with Settings and save to config keys `whoisGeo`, `tlsAudit`,
+  `deepHttp`, `exposureProbes`, `smartProbes` (plus the existing
+  `subdomains`, `paths`, `labLoginEnabled`). CLI equivalents:
+  `--no-whois`, `--no-tls`, `--no-deep`, `--no-exposure`, `--no-smart-probes`.
+- **Smart AI analysis** in results: an automatic risk score (0–100 + grade)
+  and a “Fix first” priority list derived from finding severities, computed
+  on-device (no external AI service). The same priority/risk lines are
+  included server-side in the plain-words summary and exported reports.

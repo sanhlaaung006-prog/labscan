@@ -199,6 +199,16 @@ function buildSummary(r, t, f) {
         s.push(`Login check: weak credentials work (${f.loginFound}). Change them now.`);
     else if (f.loginTried > 0)
         s.push(`Login check: default credentials did not work (${f.loginTried} tried).`);
+    // Smart analysis: priority fix + risk indication from finding severity.
+    const counts = r.counts();
+    const failCount = r.findings.filter((x) => x.sev === "FAIL").length;
+    const warnCount = counts.WARN || 0;
+    const firstFail = r.findings.find((x) => x.sev === "FAIL");
+    if (firstFail) {
+        s.push(`Smart analysis — fix first: ${firstFail.title}${firstFail.detail ? ` (${firstFail.detail})` : ""}.`);
+    }
+    const riskScore = Math.min(100, failCount * 20 + warnCount * 4);
+    s.push(`Risk indication ${riskScore}/100 from ${failCount} critical and ${warnCount} warning finding(s).`);
     return s.slice(0, 12);
 }
 /**
@@ -270,14 +280,19 @@ async function runScan(opts, r, step) {
     }
     const ip = ips[0];
     // ---- 2. WHOIS + geo ----
-    step("WHOIS + IP info");
-    const whois = await netx.whoisLookup(target.host);
-    if (whois.length)
-        for (const line of whois)
-            r.info("WHOIS", line, "");
-    else
-        r.info("WHOIS", "WHOIS unavailable", "no data returned (timeout / rate-limit / unknown TLD)");
-    facts.geoSentence = await geoLookup(r, ip);
+    if (opts.whois === false) {
+        r.info("WHOIS", "WHOIS + IP info skipped", "disabled in tools/settings");
+    }
+    else {
+        step("WHOIS + IP info");
+        const whois = await netx.whoisLookup(target.host);
+        if (whois.length)
+            for (const line of whois)
+                r.info("WHOIS", line, "");
+        else
+            r.info("WHOIS", "WHOIS unavailable", "no data returned (timeout / rate-limit / unknown TLD)");
+        facts.geoSentence = await geoLookup(r, ip);
+    }
     // ---- 3. Ports ----
     step(`port scan (${ip})`);
     const portList = opts.effort === 1 ? netx.TOP_PORTS : [...netx.TOP_PORTS, ...netx.EXTRA_PORTS];
@@ -324,9 +339,11 @@ async function runScan(opts, r, step) {
     if (scheme) {
         const defPort = scheme === "https" ? 443 : 80;
         baseUrl = `${scheme}://${hostForUrl(target.host)}${port === defPort ? "" : ":" + port}`;
-        const out = await httpx.httpAudit(r, scheme, target.host, port, opts.effort);
-        if (scheme === "https")
+        const out = await httpx.httpAudit(r, scheme, target.host, port, opts.deepHttp === false ? 1 : opts.effort);
+        if (scheme === "https" && opts.tls !== false)
             await httpx.tlsAudit(r, target.host, port);
+        else if (scheme === "https")
+            r.info("TLS", "TLS audit skipped", "disabled in tools/settings");
         if (out) {
             baseUrl = out.finalUrl.replace(/\/+$/, "");
             facts.httpFinalUrl = out.finalUrl;
@@ -334,8 +351,10 @@ async function runScan(opts, r, step) {
         }
         if (opts.effort >= 2 && out) {
             step("exposure + smart follow-up probes");
-            await httpx.exposureProbes(r, baseUrl);
-            await httpx.smartProbes(r, baseUrl);
+            if (opts.exposureProbes !== false)
+                await httpx.exposureProbes(r, baseUrl);
+            if (opts.smartProbes !== false)
+                await httpx.smartProbes(r, baseUrl);
         }
     }
     else {

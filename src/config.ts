@@ -21,6 +21,12 @@ export interface LabConfig {
   labLoginUserField: string; // form username field (auto-discovered if possible)
   labLoginPassField: string; // form password field
   rememberTarget: boolean; // UI: restore last scanned target
+  whoisGeo: boolean; // tool toggle: WHOIS + geo lookup
+  tlsAudit: boolean; // tool toggle: TLS certificate audit
+  deepHttp: boolean; // tool toggle: methods + fingerprint probes (Medium+)
+  exposureProbes: boolean; // tool toggle: verified exposure probes (Medium+)
+  smartProbes: boolean; // tool toggle: smart follow-up probes (Medium+)
+  maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
   resultView: ResultView; // UI: how results are shown first
 }
 
@@ -37,6 +43,12 @@ export const DEFAULT_CONFIG: LabConfig = {
   labLoginUserField: "username",
   labLoginPassField: "password",
   rememberTarget: true,
+  whoisGeo: true,
+  tlsAudit: true,
+  deepHttp: true,
+  exposureProbes: true,
+  smartProbes: true,
+  maxConfirmed: false,
   resultView: "both",
 };
 
@@ -72,6 +84,9 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "maxConfirmed"] as const) {
+    if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
+  }
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
     out.resultView = r.resultView;
   }

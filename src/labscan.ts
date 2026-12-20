@@ -22,6 +22,11 @@ interface Args {
   timeoutMs: number;
   subdomains: boolean;
   paths: boolean;
+  whois: boolean;
+  tls: boolean;
+  deepHttp: boolean;
+  exposureProbes: boolean;
+  smartProbes: boolean;
   ui: boolean;
   uiPort: number;
 }
@@ -51,6 +56,10 @@ function usage(): string {
     "  --timeout <ms>        per-connection timeout [config, else 900]",
     "  --no-subdomains       Max: skip subdomain brute force (or config)",
     "  --no-paths            Max: skip path discovery (or config)",
+    "  --no-whois / --no-tls skip WHOIS+geo lookup / TLS audit (or config)",
+    "  --no-deep             skip methods + fingerprint probes (or config)",
+    "  --no-exposure         skip verified exposure probes (or config)",
+    "  --no-smart-probes     skip smart follow-up probes (or config)",
     "  CONFIG                labscan.config.json in the working directory (or",
     "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
     "  -h, --help            this help",
@@ -69,6 +78,8 @@ function parseArgs(argv: string[]): Args {
     effort: cfg.defaultEffort, authorised: false, bruteLogin: cfg.labLoginEnabled,
     userField: cfg.labLoginUserField, passField: cfg.labLoginPassField, timeoutMs: cfg.timeoutMs,
     subdomains: cfg.subdomains, paths: cfg.paths,
+    whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
+    exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes,
     ui: false, uiPort: 8790,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -91,6 +102,16 @@ function parseArgs(argv: string[]): Args {
       case "--subdomains": a.subdomains = true; break;
       case "--no-paths": a.paths = false; break;
       case "--paths": a.paths = true; break;
+      case "--no-whois": a.whois = false; break;
+      case "--whois": a.whois = true; break;
+      case "--no-tls": a.tls = false; break;
+      case "--tls": a.tls = true; break;
+      case "--no-deep": a.deepHttp = false; break;
+      case "--deep": a.deepHttp = true; break;
+      case "--no-exposure": a.exposureProbes = false; break;
+      case "--exposure": a.exposureProbes = true; break;
+      case "--no-smart-probes": a.smartProbes = false; break;
+      case "--smart-probes": a.smartProbes = true; break;
       case "--ui": a.ui = true; break;
       default:
         if (arg.startsWith("--ui=")) {
@@ -149,6 +170,11 @@ async function main(): Promise<void> {
     timeoutMs: args.timeoutMs,
     subdomains: args.subdomains,
     paths: args.paths,
+    whois: args.whois,
+    tls: args.tls,
+    deepHttp: args.deepHttp,
+    exposureProbes: args.exposureProbes,
+    smartProbes: args.smartProbes,
   };
 
   const t0 = Date.now();

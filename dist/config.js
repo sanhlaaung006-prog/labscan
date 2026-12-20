@@ -24,6 +24,12 @@ exports.DEFAULT_CONFIG = {
     labLoginUserField: "username",
     labLoginPassField: "password",
     rememberTarget: true,
+    whoisGeo: true,
+    tlsAudit: true,
+    deepHttp: true,
+    exposureProbes: true,
+    smartProbes: true,
+    maxConfirmed: false,
     resultView: "both",
 };
 function configPath() {
@@ -68,6 +74,10 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     }
     if (typeof r.rememberTarget === "boolean")
         out.rememberTarget = r.rememberTarget;
+    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "maxConfirmed"]) {
+        if (typeof r[k] === "boolean")
+            out[k] = r[k];
+    }
     if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
         out.resultView = r.resultView;
     }
