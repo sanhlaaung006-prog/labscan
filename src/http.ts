@@ -1,5 +1,5 @@
 import { Report } from "./report";
-import { tlsInfo } from "./net";
+import { tlsInfo, proxyFetch } from "./net";
 
 const UA = "LabScope/1.0 (+authorised lab scanner)";
 
@@ -10,7 +10,7 @@ async function fetchT(url: string, init: RequestInit = {}, ms = 10000): Promise<
     const headers: Record<string, string> = { "user-agent": UA };
     const h = init.headers as Record<string, string> | undefined;
     if (h) Object.assign(headers, h);
-    return await fetch(url, { ...init, headers, signal: ctl.signal });
+    return await proxyFetch(url, { ...init, headers, signal: ctl.signal });
   } finally {
     clearTimeout(t);
   }

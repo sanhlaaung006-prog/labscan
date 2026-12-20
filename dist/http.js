@@ -17,7 +17,7 @@ async function fetchT(url, init = {}, ms = 10000) {
         const h = init.headers;
         if (h)
             Object.assign(headers, h);
-        return await fetch(url, { ...init, headers, signal: ctl.signal });
+        return await (0, net_1.proxyFetch)(url, { ...init, headers, signal: ctl.signal });
     }
     finally {
         clearTimeout(t);

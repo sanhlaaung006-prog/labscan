@@ -1,5 +1,6 @@
 import { promises as dns } from "node:dns";
 import net from "node:net";
+import { proxyFetch } from "./net";
 import dgram from "node:dgram";
 
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
@@ -57,7 +58,7 @@ async function fetchStatus(url: string): Promise<{ status: number; len: number }
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 8000);
   try {
-    const res = await fetch(url, {
+    const res = await proxyFetch(url, {
       redirect: "manual",
       headers: { "user-agent": UA },
       signal: ctl.signal,
@@ -126,7 +127,7 @@ export async function bruteLogin(
       const t = setTimeout(() => ctl.abort(), 8000);
       let res: Response;
       try {
-        res = await fetch(loginUrl, {
+        res = await proxyFetch(loginUrl, {
           method: "POST",
           redirect: "manual",
           headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": UA },
@@ -156,7 +157,7 @@ async function fetchTextCapped(url: string, ms = 6000, cap = 65536): Promise<{ s
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), ms);
   try {
-    const res = await fetch(url, { headers: { "user-agent": UA }, signal: ctl.signal });
+    const res = await proxyFetch(url, { headers: { "user-agent": UA }, signal: ctl.signal });
     const server = res.headers.get("server") ?? "";
     const contentType = res.headers.get("content-type") ?? "";
     const finalUrl = res.url || url;
@@ -333,7 +334,7 @@ export async function checkElasticNoAuth(host: string, port = 9200): Promise<{ f
     const t = setTimeout(() => ctl.abort(), 5000);
     let res: Response;
     try {
-      res = await fetch(`http://${host}:${port}/`, { headers: { "user-agent": UA }, signal: ctl.signal });
+      res = await proxyFetch(`http://${host}:${port}/`, { headers: { "user-agent": UA }, signal: ctl.signal });
     } finally { clearTimeout(t); }
     const text = await res.text().catch(() => "");
     if (res.status === 200 && /"cluster_name"|"tagline"\s*:\s*"You Know, for Search"/i.test(text)) {
@@ -378,7 +379,7 @@ export async function checkDockerApi(host: string, port = 2375): Promise<{ found
     const t = setTimeout(() => ctl.abort(), 5000);
     let res: Response;
     try {
-      res = await fetch(`http://${host}:${port}/version`, { headers: { "user-agent": UA }, signal: ctl.signal });
+      res = await proxyFetch(`http://${host}:${port}/version`, { headers: { "user-agent": UA }, signal: ctl.signal });
     } finally { clearTimeout(t); }
     const text = await res.text().catch(() => "");
     if (res.status === 200 && /"ApiVersion"|"Version"/.test(text)) {

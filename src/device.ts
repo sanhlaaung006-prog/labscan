@@ -35,7 +35,7 @@ const SU_SIGNALS = [
   "/system/app/SuperSU.apk",
 ];
 
-const TOOL_NAMES = ["nmap", "tcpdump", "tshark", "hping3", "arp-scan", "ping", "su"];
+const TOOL_NAMES = ["nmap", "tcpdump", "tshark", "hping3", "arp-scan", "ping", "su", "tor", "ssh"];
 
 function findTool(name: string): string | null {
   const dirs = new Set<string>();

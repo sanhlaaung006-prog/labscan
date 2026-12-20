@@ -383,6 +383,11 @@ const HTML = `<!doctype html>
         <div><div class="rtitle">Active attack probes</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="active" aria-label="Guide: Active attack probes">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolActive" role="switch" aria-checked="false" aria-label="Active attack probes"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
+      <div class="row">
+        <span class="ric">${svg("bug_report")}</span>
+        <div><div class="rtitle">Reverse engineering</div></div>
+        <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="reverse" aria-label="Guide: Reverse engineering">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolReverse" role="switch" aria-checked="true" aria-label="Reverse engineering"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
     </div>
 
     <div class="progress-wrap" id="progressWrap">
@@ -456,13 +461,13 @@ const HTML = `<!doctype html>
       <div class="row first" style="margin-top:6px">
         <span class="ric">${svg("dns")}</span>
         <div><div class="rtitle">Subdomain brute force</div>
-        <div class="rsub">Max effort: try 143 common subdomains.</div></div>
+        <div class="rsub">Max effort: try 264 common subdomains.</div></div>
         <span class="rsp"><button type="button" class="switch" id="setSubSwitch" role="switch" aria-checked="true" aria-label="Subdomain brute force"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
       <div class="row">
         <span class="ric">${svg("manage_search")}</span>
         <div><div class="rtitle">Path discovery</div>
-        <div class="rsub">Max effort: probe 195 paths for exposed files and admin pages.</div></div>
+        <div class="rsub">Max effort: probe 367 paths for exposed files and admin pages.</div></div>
         <span class="rsp"><button type="button" class="switch" id="setPathsSwitch" role="switch" aria-checked="true" aria-label="Path discovery"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
     </div>
@@ -488,6 +493,21 @@ const HTML = `<!doctype html>
       <div class="field-lbl">Lab credentials (one per line: user:password — blank uses the built-in list)</div>
       <textarea class="creds" id="setLoginCreds" rows="4" placeholder="admin:labpass123"></textarea>
       <p class="support">Auto-discovery reads the form’s real field names and POST target, so the fields above are only a fallback. Stored only in this device’s config file — use lab credentials only.</p>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("verified_user")}</span> Anonymity</h2>
+      <p class="desc">Automatic VPN/proxy when a run starts, to cover your identity. <b>Tor auto</b> reuses a running Tor SOCKS proxy on 127.0.0.1:9150, or starts the installed <code class="path">tor</code> binary itself — on phone (Termux) and PC alike. <b>Custom</b> uses your own SOCKS5/HTTP proxy, e.g. a VPN app’s local proxy. If the proxy can’t start, the report says so loudly and the scan runs direct — never silently.</p>
+      <div class="lbl">Proxy mode</div>
+      <div class="seg small" id="proxyModeSeg" role="group" aria-label="Proxy mode">
+        <button type="button" class="ripple" data-value="off"><span class="check-ic">${svg("check", "ic sm")}</span><span>Off</span></button>
+        <button type="button" class="ripple" data-value="custom"><span class="check-ic">${svg("check", "ic sm")}</span><span>Custom proxy</span></button>
+        <button type="button" class="ripple" data-value="tor-auto"><span class="check-ic">${svg("check", "ic sm")}</span><span>Tor auto</span></button>
+      </div>
+      <div class="field-lbl">Custom proxy URL (SOCKS5 or HTTP CONNECT)</div>
+      <div class="textfield small-field"><span class="lead">${svg("dns", "ic sm")}</span>
+        <input id="setProxyUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="socks5://127.0.0.1:1080 or http://host:8080"></div>
+      <p class="support">HTTP, TLS, port probes and WHOIS tunnel through the proxy. DNS lookups stay on this device, so for full cover also run an OS-level VPN. Every report states which mode was effective.</p>
     </div>
 
     <div class="card">
@@ -575,7 +595,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, proxyMode:"off", proxyUrl:"", maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -594,7 +614,9 @@ function sanitize(raw, base){
   if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
   if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
-  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
+  if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
 }
@@ -865,6 +887,7 @@ function startScan(){
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
+    reverse: settings.reverseEngineering, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
     resultView: settings.resultView
   };
   fetch("/scan", { method:"POST", headers:{ "Content-Type":"application/json" }, body:JSON.stringify(payload) })
@@ -998,6 +1021,9 @@ function applySettingsUI(){
   paintSwitch($("toolLogin"), settings.labLoginEnabled);
   paintSwitch($("toolActive"), settings.activeProbes);
   paintSwitch($("toolUdp"), settings.udpScan);
+  paintSwitch($("toolReverse"), settings.reverseEngineering);
+  paintSeg("proxyModeSeg", settings.proxyMode);
+  setVal("setProxyUrl", settings.proxyUrl);
   setVal("setLoginUrl", settings.labLoginUrl);
   setVal("setLoginUserField", settings.labLoginUserField);
   setVal("setLoginPassField", settings.labLoginPassField);
@@ -1025,6 +1051,8 @@ bindSeg("defaultEffortSeg", function(v){
   state.effort = settings.defaultEffort; paintEffortBar(); updateEffortUI();
   saveSettings();
 });
+bindSeg("proxyModeSeg", function(v){ settings.proxyMode = v; saveSettings(); });
+$("setProxyUrl").addEventListener("input", function(){ settings.proxyUrl = this.value.trim(); saveSettings(); });
 bindSeg("resultViewSeg", function(v){
   settings.resultView = v; saveSettings();
   if (state.done) renderDone(state.done);
@@ -1054,6 +1082,7 @@ bindTool("toolPaths", "paths", "setPathsSwitch");
 bindTool("toolLogin", "labLoginEnabled", "setLoginSwitch");
 bindTool("toolActive", "activeProbes");
 bindTool("toolUdp", "udpScan");
+bindTool("toolReverse", "reverseEngineering");
 var GUIDES = {
   whois: { title: "WHOIS + IP info", body: '<ul class="ai-actions"><li>Looks up domain ownership/registrar records and the target IP network and approximate location.</li><li>Runs in every scan unless toggled off. Public data only.</li></ul>' },
   tls: { title: "TLS certificate audit", body: '<ul class="ai-actions"><li>Checks protocol version, cipher, expiry, hostname match and certificate chain on HTTPS targets.</li><li>Answers: is the connection modern and trustworthy?</li></ul>' },
@@ -1061,10 +1090,11 @@ var GUIDES = {
   exposure: { title: "Exposure probes", body: '<ul class="ai-actions"><li>Fetches sensitive files (.env, .git/HEAD, keys, SQL backups, configs) and only flags them when the content proves exposure.</li><li>Medium effort and up. A bare 200 is not enough to be flagged.</li></ul>' },
   smart: { title: "Smart follow-up probes", body: '<ul class="ai-actions"><li>Content-verified checks triggered by what fingerprinting found: WordPress REST/XML-RPC, OpenAPI docs, Spring Actuator, GraphQL, security.txt.</li><li>Medium effort and up; the Smart operator can force the WordPress chain even at Lite.</li></ul>' },
   subs: { title: "Subdomain brute force", body: '<ul class="ai-actions"><li>Resolves a 264-word dictionary against the domain, detects wildcard DNS, then probes each find on the web.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
-  paths: { title: "Path discovery", body: '<ul class="ai-actions"><li>Probes up to 359 sensitive paths (admin panels, backups, debug endpoints, config files), suppresses soft-404s, then content-verifies hits.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
+  paths: { title: "Path discovery", body: '<ul class="ai-actions"><li>Probes up to 367 sensitive paths (admin panels, backups, debug endpoints, config files), suppresses soft-404s, then content-verifies hits.</li><li>Max effort only, under the one-time authorised confirmation.</li></ul>' },
   login: { title: "Lab login test", body: '<ul class="ai-actions"><li>Auto-discovers the login form (real field names + POST target), then tries known lab/default credentials from Settings.</li><li>Max effort only. Credentials live only in this device config file; bounded and throttled.</li></ul>' },
   udp: { title: "UDP packet scan", body: '<ul class="ai-actions"><li>Packet-level UDP probes (DNS, NTP, SNMP, SSDP, IKE, mDNS...) — open vs filtered read from replies and ICMP feedback. Works without root.</li><li>Effort 1.5 and up. On rooted/privileged devices extra external packet tools (nmap SYN) join in at Max.</li></ul>' },
-  active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, SMTP open relay, unauthenticated Redis/Elasticsearch/Memcached/Docker-API, SNMP public community, SQL-error, reflection, open-redirect, path-traversal, SSTI and CRLF probes, DNS zone transfer — intensities scale with the effort bar.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' }
+  active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, SMTP open relay, unauthenticated Redis/Elasticsearch/Memcached/Docker-API, SNMP public community, SQL-error, reflection, open-redirect, path-traversal, SSTI and CRLF probes, DNS zone transfer — intensities scale with the effort bar.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' },
+  reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -1235,6 +1265,8 @@ function startUi(port = 8790) {
                     connection: "keep-alive",
                 });
                 const send = (obj) => { res.write("data: " + JSON.stringify(obj) + "\n\n"); };
+                const pxRaw = String(opts.proxyMode ?? cfg.proxyMode);
+                const pxMode = (pxRaw === "off" || pxRaw === "custom" || pxRaw === "tor-auto" ? pxRaw : cfg.proxyMode);
                 const r = new report_1.Report();
                 try {
                     const code = await (0, scan_1.runScan)({
@@ -1256,6 +1288,9 @@ function startUi(port = 8790) {
                         smartProbes: opts.smartProbes === undefined ? cfg.smartProbes : !!opts.smartProbes,
                         activeProbes: opts.activeProbes === undefined ? cfg.activeProbes : !!opts.activeProbes,
                         udp: opts.udp === undefined ? cfg.udpScan : !!opts.udp,
+                        reverse: opts.reverse === undefined ? cfg.reverseEngineering : !!opts.reverse,
+                        proxyMode: pxMode,
+                        proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
                     }, r, (msg) => send({ type: "step", msg }));
                     const meta = {
                         target: String(opts.target ?? ""),

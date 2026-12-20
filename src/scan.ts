@@ -4,6 +4,9 @@ import * as httpx from "./http";
 import * as brute from "./brute";
 import { runOperator } from "./operator";
 import { getCapabilities } from "./device";
+import { ensureProxy, type ProxyMode } from "./proxy";
+import { loadConfig } from "./config";
+import { analyzeUrlSample } from "./reverse";
 import * as packets from "./packets";
 import { SUBDOMAINS, PATHS_BIG, CREDS_DEFAULT, LOGIN_PATHS, type CredPair } from "./wordlists";
 
@@ -26,6 +29,9 @@ export interface ScanOptions {
   smartProbes?: boolean; // tool toggle (Medium+); default true
   activeProbes?: boolean; // tool toggle (Max + authorised); default false (opt-in)
   udp?: boolean; // tool toggle: packet-level UDP scan; default true
+  reverse?: boolean; // tool toggle: automated RE triage of found artifacts; default true
+  proxyMode?: ProxyMode; // anonymity: off | custom | tor-auto (falls back to config file)
+  proxyUrl?: string;
 }
 
 export interface Target {
@@ -75,7 +81,7 @@ function hostForUrl(host: string): string {
 
 async function geoLookup(r: Report, ip: string): Promise<string | null> {
   try {
-    const res = await fetch(
+    const res = await netx.proxyFetch(
       `http://ip-api.com/json/${ip}?fields=status,country,regionName,city,isp,org,as`,
       { signal: AbortSignal.timeout(5000) },
     );
@@ -232,6 +238,16 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     pathInteresting: 0, pathTried: 0, loginFound: null, loginTried: 0,
     subFollowChecked: 0, loginFormUrl: null, discoveredLogin: null, operatorActions: 0,
   };
+
+  // ---- 0a. Anonymity: automatic proxy/VPN when the run starts ----
+  const fileCfg = loadConfig();
+  const pxMode: ProxyMode = opts.proxyMode ?? fileCfg.proxyMode;
+  if (pxMode !== "off") {
+    step("anonymity: starting proxy/VPN");
+    const px = await ensureProxy({ mode: pxMode, url: opts.proxyUrl ?? fileCfg.proxyUrl });
+    if (px.ok) r.info("Anonymity", "Proxy active — identity covered", px.detail);
+    else r.warn("Anonymity", "Proxy failed — running direct", px.detail);
+  }
 
   // ---- 0. Device capability check (root/packet tools vs non-root fallback) ----
   const caps = getCapabilities();
@@ -452,6 +468,36 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         }
         r.info("Brute force", "Path brute done",
           `${paths.hits.length} interesting of ${paths.tried} tried (${paths.suppressed} soft-404 suppressed)`);
+        if (opts.reverse !== false) {
+          const artifacts = verified.filter((h) => h.status === 200 && /\.(apk|dex|jar|ipa)(\?.*)?$/i.test(h.path));
+          if (artifacts.length) {
+            step(`reverse engineering: analysing ${Math.min(artifacts.length, 2)} artifact(s)`);
+            for (const art of artifacts.slice(0, 2)) {
+              try {
+                const a = await analyzeUrlSample(
+                  baseUrl.replace(/\/+$/, "") + art.path,
+                  art.path.split("/").pop() ?? art.path,
+                );
+                r.info("Reverse engineering", `Sample ${a.name}`,
+                  `${a.format} · ${a.size} bytes · sha256 ${a.sha256.slice(0, 16)}… · entropy ${a.entropy.toFixed(2)} · ${a.stringsCount} strings`);
+                if (a.entries.length) r.info("Reverse engineering", "Archive entries", `${a.entries.length} files (e.g. ${a.entries.slice(0, 4).join(", ")})`);
+                if (a.permissions.length) r.info("Reverse engineering", "APK permissions referenced", a.permissions.slice(0, 10).join(", "));
+                if (a.indicators.urls.length) r.info("Reverse engineering", "Embedded URLs", a.indicators.urls.slice(0, 5).join(" · "));
+                if (a.indicators.ips.length) r.info("Reverse engineering", "Embedded IPs", a.indicators.ips.slice(0, 5).join(", "));
+                if (a.indicators.secrets.length) r.fail("Reverse engineering", "Hardcoded secret indicators", a.indicators.secrets.join(" · "));
+                if (a.indicators.suspicious.length) {
+                  r.add(a.highInterest ? "FAIL" : "WARN", "Reverse engineering", "Capability strings found", a.indicators.suspicious.join(" · "));
+                }
+                for (const n of a.notes) r.info("Reverse engineering", "Note", n);
+                r.info("Reverse engineering", "RE triage verdict", a.verdict);
+              } catch (e) {
+                r.warn("Reverse engineering", `Analysis failed: ${art.path}`, String((e as Error)?.message ?? e).slice(0, 120));
+              }
+            }
+          } else {
+            r.info("Reverse engineering", "No downloadable artifacts among path hits", "RE triage skipped — it engages decisively only when a sample exists");
+          }
+        }
       }
 
       if (opts.activeProbes) {

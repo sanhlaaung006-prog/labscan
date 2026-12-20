@@ -31,6 +31,9 @@ exports.DEFAULT_CONFIG = {
     smartProbes: true,
     activeProbes: false,
     udpScan: true,
+    reverseEngineering: true,
+    proxyMode: "off",
+    proxyUrl: "",
     maxConfirmed: false,
     resultView: "both",
 };
@@ -76,10 +79,14 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     }
     if (typeof r.rememberTarget === "boolean")
         out.rememberTarget = r.rememberTarget;
-    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "maxConfirmed"]) {
+    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "maxConfirmed"]) {
         if (typeof r[k] === "boolean")
             out[k] = r[k];
     }
+    if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto")
+        out.proxyMode = r.proxyMode;
+    if (typeof r.proxyUrl === "string")
+        out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
     if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
         out.resultView = r.resultView;
     }

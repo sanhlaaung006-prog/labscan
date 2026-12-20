@@ -20,6 +20,7 @@ exports.checkDockerApi = checkDockerApi;
 exports.checkZoneTransfer = checkZoneTransfer;
 const node_dns_1 = require("node:dns");
 const node_net_1 = __importDefault(require("node:net"));
+const net_1 = require("./net");
 const node_dgram_1 = __importDefault(require("node:dgram"));
 async function mapLimit(items, limit, fn) {
     const out = new Array(items.length);
@@ -66,7 +67,7 @@ async function fetchStatus(url) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), 8000);
     try {
-        const res = await fetch(url, {
+        const res = await (0, net_1.proxyFetch)(url, {
             redirect: "manual",
             headers: { "user-agent": UA },
             signal: ctl.signal,
@@ -130,7 +131,7 @@ async function bruteLogin(loginUrl, pairs, opts) {
             const t = setTimeout(() => ctl.abort(), 8000);
             let res;
             try {
-                res = await fetch(loginUrl, {
+                res = await (0, net_1.proxyFetch)(loginUrl, {
                     method: "POST",
                     redirect: "manual",
                     headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": UA },
@@ -161,7 +162,7 @@ async function fetchTextCapped(url, ms = 6000, cap = 65536) {
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), ms);
     try {
-        const res = await fetch(url, { headers: { "user-agent": UA }, signal: ctl.signal });
+        const res = await (0, net_1.proxyFetch)(url, { headers: { "user-agent": UA }, signal: ctl.signal });
         const server = res.headers.get("server") ?? "";
         const contentType = res.headers.get("content-type") ?? "";
         const finalUrl = res.url || url;
@@ -347,7 +348,7 @@ async function checkElasticNoAuth(host, port = 9200) {
         const t = setTimeout(() => ctl.abort(), 5000);
         let res;
         try {
-            res = await fetch(`http://${host}:${port}/`, { headers: { "user-agent": UA }, signal: ctl.signal });
+            res = await (0, net_1.proxyFetch)(`http://${host}:${port}/`, { headers: { "user-agent": UA }, signal: ctl.signal });
         }
         finally {
             clearTimeout(t);
@@ -395,7 +396,7 @@ async function checkDockerApi(host, port = 2375) {
         const t = setTimeout(() => ctl.abort(), 5000);
         let res;
         try {
-            res = await fetch(`http://${host}:${port}/version`, { headers: { "user-agent": UA }, signal: ctl.signal });
+            res = await (0, net_1.proxyFetch)(`http://${host}:${port}/version`, { headers: { "user-agent": UA }, signal: ctl.signal });
         }
         finally {
             clearTimeout(t);

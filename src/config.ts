@@ -7,6 +7,7 @@ import { join } from "node:path";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type ResultView = "both" | "summary" | "raw";
+export type ProxyMode = "off" | "custom" | "tor-auto";
 
 export interface LabConfig {
   theme: ThemeMode;
@@ -28,6 +29,9 @@ export interface LabConfig {
   smartProbes: boolean; // tool toggle: smart follow-up probes (Medium+)
   activeProbes: boolean; // tool toggle: active attack probes (Max+authorised, opt-in)
   udpScan: boolean; // tool toggle: packet-level UDP scan (effort >= 1.5)
+  reverseEngineering: boolean; // tool toggle: automated RE triage (Max, on artifact hits)
+  proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
+  proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
   maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
   resultView: ResultView; // UI: how results are shown first
 }
@@ -52,6 +56,9 @@ export const DEFAULT_CONFIG: LabConfig = {
   smartProbes: true,
   activeProbes: false,
   udpScan: true,
+  reverseEngineering: true,
+  proxyMode: "off",
+  proxyUrl: "",
   maxConfirmed: false,
   resultView: "both",
 };
@@ -88,9 +95,11 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
-  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "maxConfirmed"] as const) {
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "maxConfirmed"] as const) {
     if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   }
+  if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto") out.proxyMode = r.proxyMode;
+  if (typeof r.proxyUrl === "string") out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
     out.resultView = r.resultView;
   }

@@ -9,6 +9,8 @@ const report_1 = require("./report");
 const scan_1 = require("./scan");
 const ui_1 = require("./ui");
 const config_1 = require("./config");
+const reverse_1 = require("./reverse");
+const node_path_1 = require("node:path");
 function usage() {
     return [
         "LabScope — authorised lab/CTF security auditor",
@@ -40,6 +42,11 @@ function usage() {
         "  --no-smart-probes     skip smart follow-up probes (or config)",
         "  --active-probes       enable active attack probes at Max (FTP anon, unauth",
         "                        Redis/Elasticsearch, SQL-error/reflection/redirect) [off]",
+        "  --proxy-mode <mode>   off|custom|tor-auto anonymity at run start (or config)",
+        "  --proxy-url <url>     socks5:// or http:// proxy URL for custom mode",
+        "  --tor                 shortcut for --proxy-mode tor-auto",
+        "  --no-reverse          skip automated RE triage of artifacts (or config)",
+        "  --analyze <file>      reverse-engineering triage of a local file, then exit",
         "  CONFIG                labscan.config.json in the working directory (or",
         "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
         "  -h, --help            this help",
@@ -59,6 +66,7 @@ function parseArgs(argv) {
         subdomains: cfg.subdomains, paths: cfg.paths,
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
         exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
+        reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
         ui: false, uiPort: 8790,
     };
     for (let i = 0; i < argv.length; i++) {
@@ -154,6 +162,24 @@ function parseArgs(argv) {
             case "--no-active-probes":
                 a.activeProbes = false;
                 break;
+            case "--proxy-mode":
+                a.proxyMode = next();
+                break;
+            case "--proxy-url":
+                a.proxyUrl = next();
+                break;
+            case "--tor":
+                a.proxyMode = "tor-auto";
+                break;
+            case "--no-reverse":
+                a.reverse = false;
+                break;
+            case "--reverse":
+                a.reverse = true;
+                break;
+            case "--analyze":
+                a.analyzeFile = next();
+                break;
             case "--no-udp":
                 a.udp = false;
                 break;
@@ -176,6 +202,9 @@ function parseArgs(argv) {
                         a.effort = Number.isNaN(ev) ? a.effort : Math.round(Math.min(3, Math.max(1, ev)) * 100) / 100;
                     }
                 }
+                else if (arg.startsWith("--analyze=")) {
+                    a.analyzeFile = arg.slice(10);
+                }
                 else if (arg.startsWith("--")) {
                     console.error(`unknown option: ${arg}`);
                     process.exit(2);
@@ -196,6 +225,46 @@ async function main() {
     if (args.ui) {
         (0, ui_1.startUi)(args.uiPort);
         return;
+    }
+    if (args.analyzeFile) {
+        let buf;
+        try {
+            buf = (0, node_fs_1.readFileSync)(args.analyzeFile);
+        }
+        catch (e) {
+            console.error(`cannot read --analyze file ${args.analyzeFile}: ${e.message ?? e}`);
+            process.exit(2);
+        }
+        if (buf.length > 64 * 1024 * 1024) {
+            console.error("file too large for triage (64 MB cap)");
+            process.exit(2);
+        }
+        const a = (0, reverse_1.analyzeBuffer)(buf, (0, node_path_1.basename)(args.analyzeFile));
+        console.log(`Reverse engineering triage — ${a.name}`);
+        console.log(`Format: ${a.format} · ${a.size} bytes · sha256 ${a.sha256}`);
+        console.log(`Entropy: ${a.entropy.toFixed(2)} · Strings: ${a.stringsCount}`);
+        if (a.entries.length)
+            console.log(`Entries (${a.entries.length}): ${a.entries.slice(0, 12).join(", ")}`);
+        if (a.permissions.length)
+            console.log(`Permissions: ${a.permissions.join(", ")}`);
+        if (a.indicators.urls.length)
+            console.log(`URLs: ${a.indicators.urls.join(" · ")}`);
+        if (a.indicators.ips.length)
+            console.log(`IPs: ${a.indicators.ips.join(", ")}`);
+        if (a.indicators.emails.length)
+            console.log(`Emails: ${a.indicators.emails.join(", ")}`);
+        if (a.indicators.secrets.length)
+            console.log(`Secret indicators: ${a.indicators.secrets.join(" · ")}`);
+        if (a.indicators.suspicious.length)
+            console.log(`Capability strings: ${a.indicators.suspicious.join(" · ")}`);
+        for (const n of a.notes)
+            console.log(`Note: ${n}`);
+        console.log(`Verdict: ${a.verdict}`);
+        if (args.json) {
+            (0, node_fs_1.writeFileSync)(args.json, JSON.stringify(a, null, 2));
+            console.error(`▸ JSON: ${args.json}`);
+        }
+        process.exit(a.highInterest ? 1 : 0);
     }
     if (!args.target) {
         console.error(usage());
@@ -231,6 +300,9 @@ async function main() {
         smartProbes: args.smartProbes,
         activeProbes: args.activeProbes,
         udp: args.udp,
+        reverse: args.reverse,
+        proxyMode: (["off", "custom", "tor-auto"].includes(args.proxyMode) ? args.proxyMode : "off"),
+        proxyUrl: args.proxyUrl,
     };
     const t0 = Date.now();
     const r = new report_1.Report();

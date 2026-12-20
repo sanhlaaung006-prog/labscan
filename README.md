@@ -262,3 +262,82 @@ su/Magisk paths, uid, external tools like nmap/tcpdump/tshark/hping3).
 New active scripts: SMTP open-relay, unauthenticated Memcached stats and
 Docker API, SNMP `public` community, and a hand-built DNS AXFR
 zone-transfer probe. Toggle: **UDP packet scan** (`udpScan`, `--no-udp`).
+
+## v7 — Automatic VPN/proxy at run start, automated reverse engineering, live-to-live speed
+
+### Automatic anonymity: VPN/proxy comes up when the run starts
+
+`src/proxy.ts` + the tunnel layer in `src/net.ts`. Set it in
+**Settings → Anonymity**, in `labscan.config.json` (`proxyMode`, `proxyUrl`),
+or on the CLI (`--proxy-mode off|custom|tor-auto`, `--proxy-url <url>`,
+`--tor`). At scan start (phase 0a, before any target traffic) LabScope brings
+the proxy up automatically:
+
+- **tor-auto** — reuses a Tor SOCKS proxy already listening on
+  `127.0.0.1:9150`, or starts the installed `tor` binary itself (found via
+  the device-capability PATH search: Termux `pkg install tor`, or
+  desktop apt/brew) and waits for it to bootstrap.
+- **custom** — your own `socks5://host:port` (optional user:pass auth) or
+  `http://host:port` HTTP CONNECT proxy (e.g. a VPN app's local proxy).
+
+All HTTP fetches (recon, fingerprint, exposure/smart/active probes, path &
+login brute force), TCP/TLS port probes, TLS audits and WHOIS tunnel through
+it (`connectViaProxy` SOCKS5/HTTP-CONNECT handshakes underpin `proxyFetch`
+and every probe). Two honest limits: DNS resolution and the raw UDP packet
+probes stay on the device's direct path — for full cover (DNS included) run
+an OS-level VPN alongside. And if the proxy cannot start, the report says so
+loudly — `Proxy failed — running direct` — instead of silently scanning
+uncovered. When active, the effective proxy (credentials masked) is logged.
+
+### Automated reverse engineering — decisive when it counts
+
+`src/reverse.ts` is a static triage engine; nothing is ever executed.
+During a Max scan (toggle **Reverse engineering**, default on), when path
+discovery verifies a downloadable artifact (`.apk/.dex/.jar/.ipa` — 8
+artifact paths added to the wordlist, now **367 paths**), LabScope downloads
+it through the proxy (≤12 MB) and decides on the spot:
+
+- format (APK/JAR/ZIP, DEX, ELF + arch, PE, Mach-O, Java class, script),
+  SHA-256, entropy, archive entries (≤30 MB decompressed);
+- APK manifest permissions parsed from the binary AXML string pool;
+- extracted strings mined for embedded URLs/IPs/emails, hardcoded-secret
+  patterns (AWS/GitHub/Google/Slack keys, embedded private-key blocks,
+  credential assignments) and risky capability strings (process execution,
+  dynamic DEX loading, SMS/telephony/device-id APIs, accessibility abuse,
+  package-install APIs, su/Magisk paths, crypto, WebView bridges,
+  root/emulator checks).
+
+**Decisive verdict:** secret indicators, high-risk capabilities, or
+sensitive permissions (SEND_SMS, REQUEST_INSTALL_PACKAGES,
+SYSTEM_ALERT_WINDOW, RECORD_AUDIO, …) → FAIL *"High-interest sample —
+manual reverse engineering recommended"* with the reasons listed. Unknown
+format → treat as untrusted. Otherwise a routine INFO. Standalone use on
+any artifact (phone or PC): `labscan --analyze <file>` prints the triage
+and exits 1 = high-interest, 0 = routine (`--json` dumps the full analysis).
+
+### Live-to-live at speed — how fast break-ins actually work, mirrored here
+
+Professionals don't brute-force everything; they win on speed by hitting
+the weakest visible door first. LabScope's pipeline follows the same order,
+identically on mobile (Termux/Android) and PC (one Node codebase):
+
+1. **Parallel first touch** — DNS, WHOIS, top-port probe and HTTP
+   fingerprint run concurrently; a broad shallow picture in seconds (Lite).
+2. **Highest-value surface first** — the Smart operator turns findings into
+   a queue: exposed files/services (`.env`, `.git`, open DBs, unauthenticated
+   Docker/Redis/Elasticsearch), default/unchanged credentials on admin
+   panels and login forms, and framework quick-wins (WordPress
+   REST/XML-RPC user enumeration, Laravel/.env leakage, Spring Actuator,
+   GraphQL introspection, OpenAPI docs).
+3. **Cheap before expensive** — small high-signal wordlists and
+   content-verified probes first (`PATHS_SMALL`, soft-404 suppression so
+   only real hits count); full 367-path / 264-subdomain sweeps only at Max,
+   with the effort bar scaling wordlist depth smoothly from 2.0.
+4. **Verify, don't guess** — exposure flags require proof content; the
+   lab-login phase reuses the exact login form the operator mapped.
+5. **Samples get triaged immediately** — artifact hits go straight to the
+   RE verdict above instead of queueing manual work.
+
+Same config file, same flags, same report on phone and desktop; device
+capabilities (root, tor/ssh/nmap in PATH) only add extras, never gate the
+core techniques.

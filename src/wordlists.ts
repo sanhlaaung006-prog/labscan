@@ -113,6 +113,8 @@ export const PATHS_BIG: string[] = [
   "/var/log/",
   "/.git/logs/HEAD",
   "/.git/index",
+  "/app.apk", "/app-debug.apk", "/download.apk", "/files/app.apk", "/download/app.apk",
+  "/releases/app.apk", "/assets/app.apk", "/app.jar",
   "/.svn/wc.db",
   "/CVS/",
   "/backup.sql.gz",
