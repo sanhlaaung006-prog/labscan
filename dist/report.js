@@ -15,6 +15,10 @@ class Report {
     /** Plain-language summary sentences ("In plain words"), built by the scanner. */
     summary = [];
     findings = [];
+    /** LLM researcher reply (keyless endpoint coordination), when enabled. */
+    researcherText = "";
+    researcherEndpoint = "";
+    researcherMs = 0;
     add(sev, section, title, detail = "") {
         this.findings.push({ sev, section, title, detail });
     }

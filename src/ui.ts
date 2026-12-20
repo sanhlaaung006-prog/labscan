@@ -15,6 +15,7 @@
 import http from "node:http";
 import { connect as netConnect } from "node:net";
 import { setProxy, getProxyUrl, maskedProxyUrl, connectViaProxy } from "./net";
+import * as researcher from "./researcher";
 import { Report } from "./report";
 import { runScan, effortName } from "./scan";
 import type { ImportedFinding } from "./importer";
@@ -448,6 +449,11 @@ const HTML = `<!doctype html>
         <div><div class="rtitle">AI multi planned attacking</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="aiattack" aria-label="Guide: AI multi planned attacking">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolAiAttack" role="switch" aria-checked="true" aria-label="AI multi planned attacking"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
+      <div class="row">
+        <span class="ric">${svg("psychology")}</span>
+        <div><div class="rtitle">LLM researcher</div></div>
+        <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="llm" aria-label="Guide: LLM researcher">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolLlm" role="switch" aria-checked="false" aria-label="LLM researcher"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
       </div>
     </div>
 
@@ -608,6 +614,24 @@ const HTML = `<!doctype html>
     </div>
 
     <div class="card">
+      <h2><span class="hic">${svg("psychology")}</span> AI researcher (LLM)</h2>
+      <div class="row">
+        <span class="ric">${svg("smart_toy")}</span>
+        <div><div class="rtitle">Coordinate with LLM researcher</div>
+        <div class="rsub">After the scan, a keyless public LLM endpoint independently analyses the findings and how hackers would exploit them. Off by default.</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setLlmSwitch" role="switch" aria-checked="false" aria-label="Coordinate with LLM researcher"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="field-lbl">Keyless endpoint (blank = Pollinations Classic, text.pollinations.ai)</div>
+      <div class="textfield small-field"><span class="lead">${svg("language", "ic sm")}</span>
+        <input id="setLlmUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://text.pollinations.ai/{prompt}"></div>
+      <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center">
+        <button type="button" class="chip-btn ripple" id="llmProbeBtn">${svg("search", "ic sm")} Find keyless endpoints</button>
+        <span class="cfg-status" id="llmProbeStatus" style="margin-top:0">Probes known keyless LLM endpoints from this device and fills in the first that answers.</span>
+      </div>
+      <p class="support">Privacy: finding titles/details are sent to the endpoint (credential values and cloud keys are redacted first), through your proxy when proxy mode is on. Free endpoints are rate-limited (about 1 request per 45 seconds, best-effort) and may be unavailable \u2014 scans always fall back to the built-in Smart AI analysis. Only enable for authorised lab targets.</p>
+    </div>
+
+    <div class="card">
       <h2><span class="hic">${svg("settings")}</span> Configuration file</h2>
       <p class="desc">Settings save to <code class="path" id="configPath">labscan.config.json</code> on this device
       (edit it by hand, or set <code class="path">LABSCAN_CONFIG</code>). The CLI reads the same file for defaults.</p>
@@ -676,7 +700,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, llmResearch:false, llmEndpoint:"", proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -695,11 +719,12 @@ function sanitize(raw, base){
   if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
   if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
-  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","aiAttack","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","aiAttack","llmResearch","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
   if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
   if (raw.scanMode === "auto" || raw.scanMode === "attack") o.scanMode = raw.scanMode;
   if (typeof raw.dohUrl === "string") o.dohUrl = raw.dohUrl.trim().slice(0,300);
+  if (typeof raw.llmEndpoint === "string") o.llmEndpoint = raw.llmEndpoint.trim().slice(0,400);
   var lma2 = parseInt(raw.labLoginMaxAttempts, 10); if (!isNaN(lma2)) o.labLoginMaxAttempts = Math.min(250, Math.max(10, lma2));
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
@@ -975,7 +1000,7 @@ function startScan(){
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
-    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
+    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, llmResearch: settings.llmResearch, llmEndpoint: settings.llmEndpoint, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
     mode: state.mode,
     dohUrl: settings.dohUrl,
     labLoginMax: settings.labLoginMaxAttempts,
@@ -1009,28 +1034,112 @@ function handle(ev){
   else if (ev.type === "error"){ snack("Error: " + (ev.message || "failed")); setScanning(false); }
 }
 var SEV_ICON = { PASS:"check_circle", WARN:"warning", FAIL:"error", INFO:"info" };
+function exploitNarrative(f){
+  var t = (f.title + " " + (f.detail || "")).toLowerCase();
+  if (/redis/.test(t)) return "Connects with no password, dumps every key (sessions, tokens, cached secrets) and can abuse write/CONFIG commands to reach the host. Fix: require auth, bind privately.";
+  if (/elasticsearch/.test(t)) return "Queries the cluster unauthenticated and bulk-exports every index \u2014 full database theft with no SQL audit trail. Fix: enable security/auth, keep it off public networks.";
+  if (/docker/.test(t)) return "Calls the Docker API unauthenticated and launches a privileged container \u2014 effectively root on the host. Fix: never expose the daemon; TLS auth or a local socket only.";
+  if (/\.env|aws_|api[_-]?key|hardcoded/.test(t)) return "Harvests the leaked secret and replays it against logins, databases or cloud APIs \u2014 one file can unlock the whole stack. Fix: move secrets out of the web root and rotate everything exposed.";
+  if (/ftp/.test(t)) return "Logs in anonymously to read \u2014 and possibly write \u2014 files: quiet data theft or a planted web shell. Fix: disable anonymous access.";
+  if (/smtp|open relay/.test(t)) return "Sends mail through the server, borrowing its IP/domain reputation for phishing and spam. Fix: relay only for authenticated/local clients.";
+  if (/memcached/.test(t)) return "Reads and poisons cached data unauthenticated; the memory service can also be abused for reflection attacks. Fix: bind to localhost/VPN only.";
+  if (/snmp/.test(t)) return "Reads routing/config data with the default community string and maps the network for targeted attacks. Fix: SNMPv3 authPriv, unique community, ACLs.";
+  if (/zone transfer|axfr/.test(t)) return "Downloads the entire DNS zone in one query \u2014 every host and service mapped for follow-up attacks. Fix: restrict AXFR to named secondaries.";
+  if (/takeover|dangling/.test(t)) return "Claims the dangling external service behind the subdomain and hosts phishing under a trusted domain. Fix: remove or repair the dangling record.";
+  if (/directory listing|index of/.test(t)) return "Browses the exposed file tree and downloads backups/configs the listing reveals. Fix: disable auto-indexing.";
+  if (/tls|ssl|hsts|cipher|certificate/.test(t)) return "Downgrades or intercepts the connection (weak protocol/cipher, missing HSTS) to read or modify traffic in transit. Fix: TLS 1.2+ strong ciphers, HSTS on.";
+  if (/clickjacking|x-frame|frame-ancestors|nosniff|content-security-policy|content-type-options|missing.*header|security header/.test(t)) return "Frames the site for clickjacking or sniffs content types \u2014 needs a victim visit, but chains neatly with phishing. Fix: CSP frame-ancestors / X-Frame-Options, nosniff.";
+  if (/wordpress|outdated|wp-|known vulnerab|cve-/.test(t)) return "Matches the exposed version to known CVEs and fires published exploits written for exactly that release. Fix: patch/upgrade, hide version banners.";
+  if (/upload/.test(t)) return "Uploads a web shell through the upload feature for remote code execution. Fix: validate type/extension server-side, store outside the web root.";
+  if (/sqli|sql injection|\binjection\b/.test(t)) return "Injects SQL through form parameters to dump or modify the database behind the app. Fix: parameterized queries everywhere.";
+  if (/xss|cross-site|reflected/.test(t)) return "Injects script that runs in visitors' browsers to steal sessions/cookies. Fix: output encoding + CSP.";
+  if (/traversal|lfi|file inclusion/.test(t)) return "Escapes the web root with ../ sequences to read arbitrary files (configs, password files). Fix: canonicalize paths against an allowlist.";
+  if (/ssrf|server-side request/.test(t)) return "Bends the server into requesting internal URLs \u2014 cloud metadata and admin panels included. Fix: allowlist destinations, block private ranges.";
+  if (/credential|default password|weak.*(password|cred)|login/.test(t)) return "Logs in (or brute-forces) with valid credentials and operates as that user \u2014 full app access without exploiting a bug. Fix: strong unique passwords, MFA, rate-limit/lockout.";
+  if (/capability|permission|malicious|trojan|backdoor|miner|send_sms|dynamic code|process execution/.test(t)) return "Binary red flags: embedded keys can be replayed, and dangerous APIs (SMS, dynamic code loading, process execution) suggest abusive behavior \u2014 treat the artifact as hostile. Fix: quarantine, manual RE.";
+  if (/open port|service banner|\bbanner\b/.test(t)) return "Probes the service banner for known-vulnerable versions and tries default credentials. Fix: patch, close unneeded ports, change defaults.";
+  return "Goes straight for this weakness, then chains it with any other FAILs above. Fix: address the finding and re-scan to verify.";
+}
 function aiCard(ev){
   var findings = ev.findings || [];
   var fails = findings.filter(function(f){ return f.sev === "FAIL"; });
-  var warnCount = ev.counts && typeof ev.counts.WARN === "number" ? ev.counts.WARN : findings.filter(function(f){ return f.sev === "WARN"; }).length;
+  var warns = findings.filter(function(f){ return f.sev === "WARN"; });
+  var warnCount = ev.counts && typeof ev.counts.WARN === "number" ? ev.counts.WARN : warns.length;
   var score = Math.min(100, fails.length * 20 + warnCount * 4);
   var grade = score >= 75 ? "Critical" : score >= 50 ? "High" : score >= 25 ? "Moderate" : "Low";
   var gradeColor = score >= 50 ? "var(--error)" : score >= 25 ? "var(--warn)" : "var(--pass)";
-  var actions = [];
-  fails.slice(0, 3).forEach(function(f){ actions.push(f.title + (f.detail ? " \u2014 " + f.detail : "")); });
-  if (!actions.length) findings.filter(function(f){ return f.sev === "WARN"; }).slice(0, 3).forEach(function(f){ actions.push(f.title + " (" + f.section + ")"); });
   var html = '<div class="card"><h2><span class="hic">' + icon("bolt") + "</span> Smart AI analysis</h2>";
   html += '<p class="desc">Risk indication <b>' + score + "/100 \u00b7 " + grade + "</b> \u2014 automatic scoring from finding severity (" + fails.length + " critical, " + warnCount + " warnings).</p>";
   html += '<div class="linear riskbar" style="margin:12px 0 6px"><div class="riskfill" style="width:' + score + "%;background:" + gradeColor + '"></div></div>';
-  if (actions.length){
-    html += '<div class="lbl" style="margin-top:12px">Fix first</div><ul class="ai-actions">';
-    actions.forEach(function(a){ html += "<li>" + esc(a) + "</li>"; });
+  function sevLi(f){ return "<li><b>" + esc(f.sev) + "</b> " + esc(f.title) + (f.detail ? " \u2014 " + esc(f.detail) : "") + "</li>"; }
+  html += '<div class="lbl" style="margin-top:14px">What we found</div>';
+  if (fails.length || warns.length){
+    html += '<ul class="ai-actions">';
+    fails.slice(0, 5).forEach(function(f){ html += sevLi(f); });
+    if (!fails.length) warns.slice(0, 5).forEach(function(f){ html += sevLi(f); });
     html += "</ul>";
   } else {
     html += '<p class="support">No critical or warning findings \u2014 keep TLS, headers and patching reviewed regularly.</p>';
   }
+  var exploitable = fails.concat(warns).slice(0, 6);
+  if (exploitable.length){
+    html += '<div class="lbl" style="margin-top:14px">How hackers can exploit it</div><ul class="ai-actions">';
+    exploitable.forEach(function(f){ html += "<li><b>" + esc(f.title) + "</b> \u2014 " + esc(exploitNarrative(f)) + "</li>"; });
+    html += "</ul>";
+  }
+  var TRIED = [
+    ["DNS", "Mapped DNS records (A/AAAA/MX/NS/TXT/CNAME) for the target."],
+    ["WHOIS", "Looked up ownership/registrar and IP network/geo data."],
+    ["IP info", "Identified the IP network and approximate origin."],
+    ["Device", "Checked scan capabilities (root/tools/proxy state) and picked live techniques."],
+    ["Ports", "Probed TCP ports and fingerprinted services and banners."],
+    ["UDP ports", "Sent packet-level UDP probes (DNS/NTP/SNMP/SSDP\u2026)."],
+    ["HTTP", "Audited HTTP behaviour: redirects, headers, cookies, fingerprint."],
+    ["Fingerprint", "Fingerprinted the web stack and versions."],
+    ["Cookies", "Checked cookie flags (Secure/HttpOnly/SameSite)."],
+    ["TLS", "Audited TLS versions, ciphers and certificate chain."],
+    ["Brute force", "Ran dictionary attacks: subdomains, paths and \u2014 where enabled \u2014 lab logins."],
+    ["Active probes", "Fired live exploit probes: unauthenticated services and web injection/traversal checks."],
+    ["Reverse engineering", "Fetched artifacts and triaged them statically (entropy, strings, permissions) \u2014 nothing executed."],
+    ["Attack plan", "Built the strike plan from your imported report and aimed probes at its ports/findings first."],
+    ["Attack import", "Parsed the imported vulnerability report into targeted strikes."],
+    ["Anonymity", "Applied the configured proxy/Tor cover to the scan traffic."],
+    ["LLM researcher", "Coordinated with a keyless LLM researcher endpoint for independent exploit analysis."]
+  ];
+  var sections = {};
+  findings.forEach(function(f){ sections[f.section] = true; });
+  var tried = [];
+  TRIED.forEach(function(pair){ if (sections[pair[0]]) tried.push(pair[1]); });
+  var aiFindings = findings.filter(function(f){ return f.section === "AI multi-attack"; });
+  if (aiFindings.length){
+    var conf = aiFindings.filter(function(f){ return /: confirmed$/.test(f.title); }).length;
+    tried.push("Read every finding, built a multi-step strike plan and executed it (" + conf + " confirmed \u2014 exploitable now, the rest resisted or noted).");
+  }
+  if (tried.length){
+    html += '<div class="lbl" style="margin-top:14px">What LabScope tried</div><ul class="ai-actions">';
+    tried.forEach(function(t){ html += "<li>" + esc(t) + "</li>"; });
+    html += "</ul>";
+  }
+  var next = [];
+  var aiConfirmed = aiFindings.filter(function(f){ return f.sev === "FAIL" && /: confirmed$/.test(f.title); }).length;
+  if (aiConfirmed) next.push("Attack mode can re-strike these confirmed paths \u2014 import this report (Download \u2192 JSON) after patching to verify every fix.");
+  if (fails.length) next.push("Fix the FAILs first (exploitable now), then the WARNs (hardening), then re-scan.");
+  if (findings.some(function(f){ return f.section === "Reverse engineering" && f.sev === "FAIL"; })) next.push("Quarantine flagged artifacts and send them for manual reverse engineering; rotate any exposed secrets first.");
+  if (!settings.llmResearch && !ev.researcher) next.push("Enable the LLM researcher in Tools to coordinate a keyless public LLM for a second-opinion exploit analysis.");
+  if (settings.proxyMode === "off") next.push("Re-run behind proxy/Tor (Settings \u2192 Anonymity) to test from a covered position.");
+  if (next.length){
+    html += '<div class="lbl" style="margin-top:14px">What LabScope can do next</div><ul class="ai-actions">';
+    next.slice(0, 4).forEach(function(t){ html += "<li>" + esc(t) + "</li>"; });
+    html += "</ul>";
+  }
+  if (ev.researcher){
+    html += '<div class="lbl" style="margin-top:14px">LLM researcher coordination</div>';
+    html += '<p class="support">' + esc(ev.researcherEndpoint || "") + " \u00b7 " + ((ev.researcherMs || 0) / 1000).toFixed(1) + "s \u2014 independent analysis from the keyless endpoint (secrets redacted before sending).</p>";
+    html += '<pre class="raw" style="max-height:340px;overflow:auto;white-space:pre-wrap">' + esc(ev.researcher) + "</pre>";
+  }
   return html + "</div>";
 }
+
 function renderDone(ev){
   var html = "";
   var views = settings.resultView;
@@ -1121,11 +1230,14 @@ function applySettingsUI(){
   paintSwitch($("toolUdp"), settings.udpScan);
   paintSwitch($("toolReverse"), settings.reverseEngineering);
   paintSwitch($("toolAiAttack"), settings.aiAttack);
+  paintSwitch($("toolLlm"), settings.llmResearch);
+  paintSwitch($("setLlmSwitch"), settings.llmResearch);
   paintSeg("proxyModeSeg", settings.proxyMode);
   setMode(settings.scanMode || "auto", false);
   paintSeg("defaultModeSeg", settings.scanMode || "auto");
   setVal("setProxyUrl", settings.proxyUrl);
   setVal("setDohUrl", settings.dohUrl);
+  setVal("setLlmUrl", settings.llmEndpoint);
   var lmr = $("labLoginMaxRange"); if (lmr) lmr.value = settings.labLoginMaxAttempts;
   var lmv = $("labLoginMaxVal"); if (lmv) lmv.textContent = settings.labLoginMaxAttempts;
   setVal("setLoginUrl", settings.labLoginUrl);
@@ -1158,6 +1270,25 @@ bindSeg("defaultEffortSeg", function(v){
 bindSeg("proxyModeSeg", function(v){ settings.proxyMode = v; saveSettings(); });
 bindSeg("defaultModeSeg", function(v){ setMode(v, true); });
 $("setDohUrl").addEventListener("input", function(){ settings.dohUrl = this.value.trim(); saveSettings(); });
+$("setLlmUrl").addEventListener("input", function(){ settings.llmEndpoint = this.value.trim(); saveSettings(); });
+$("llmProbeBtn").addEventListener("click", function(){
+  var st = $("llmProbeStatus");
+  st.textContent = "Probing keyless endpoints\u2026";
+  fetch("/llm-probe", { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify({ proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl }) })
+    .then(function(r){ return r.json(); })
+    .then(function(j){
+      var live = (j.results || []).filter(function(x){ return x.ok; });
+      if (live.length){
+        settings.llmEndpoint = live[0].url;
+        var inp = $("setLlmUrl"); if (inp) inp.value = live[0].url;
+        saveSettings();
+        st.textContent = "Live: " + live.map(function(x){ return x.label + " (" + x.ms + " ms)"; }).join(" \u00b7 ") + " \u2014 first live endpoint filled in above.";
+      } else {
+        st.textContent = "No keyless endpoint answered from this device just now (free lanes are rate-limited and best-effort). You can paste any endpoint URL manually.";
+      }
+    })
+    .catch(function(){ st.textContent = "Endpoint probe request failed."; });
+});
 $("labLoginMaxRange").addEventListener("input", function(){ settings.labLoginMaxAttempts = parseInt(this.value, 10); $("labLoginMaxVal").textContent = this.value; saveSettings(); });
 $("proxyTestBtn").addEventListener("click", function(){
   var st = $("proxyTestStatus");
@@ -1178,6 +1309,7 @@ $("timeoutRange").addEventListener("input", function(){
   saveSettings();
 });
 bindSwitch("setSubSwitch", function(on){ settings.subdomains = on; paintSwitch($("toolSubs"), on); saveSettings(); });
+bindSwitch("setLlmSwitch", function(on){ settings.llmResearch = on; paintSwitch($("toolLlm"), on); saveSettings(); });
 bindSwitch("setPathsSwitch", function(on){ settings.paths = on; paintSwitch($("toolPaths"), on); saveSettings(); });
 bindSwitch("setLoginSwitch", function(on){ settings.labLoginEnabled = on; paintSwitch($("toolLogin"), on); saveSettings(); });
 $("setLoginUrl").addEventListener("input", function(){ settings.labLoginUrl = this.value.trim(); saveSettings(); });
@@ -1199,6 +1331,7 @@ bindTool("toolActive", "activeProbes");
 bindTool("toolUdp", "udpScan");
 bindTool("toolReverse", "reverseEngineering");
 bindTool("toolAiAttack", "aiAttack");
+bindTool("toolLlm", "llmResearch", "setLlmSwitch");
 /* ---------- mode (Auto / Attack) + report import ---------- */
 var attackImport = null;
 function setMode(m, save){
@@ -1302,7 +1435,8 @@ var GUIDES = {
   active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, SMTP open relay, unauthenticated Redis/Elasticsearch/Memcached/Docker-API, SNMP public community, SQL-error, reflection, open-redirect, path-traversal, SSTI and CRLF probes, DNS zone transfer — intensities scale with the effort bar.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' },
   reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' },
   aiattack: { title: "AI multi-planned attacking", body: '<ul class="ai-actions"><li><b>Last stage:</b> after recon, vulnerability tests, brute force and RE have collected every finding, the AI reads all FAIL/WARN results and builds one prioritised multistep attack plan.</li><li>It then executes the plan with the LabScope tools: unauthenticated service strikes (Redis, Elasticsearch, FTP, SMTP, Memcached, Docker API), sensitive-file disclosure grabs (.env, .git, SQL dumps), active web payloads (SQLi, XSS, LFI, SSRF probes), a credential chain (secrets leaked in files are fed into the login strike), TLS verification and dangling-DNS checks.</li><li>Confirmed strikes become FAIL findings \u2014 that weakness is exploitable right now. Resisted strikes stay INFO evidence the target held this run.</li><li>Runs at Max effort in Auto mode, or any effort in Attack mode, behind the authorised confirmation. The number of strikes scales with the effort bar.</li></ul>' },
-  severity: { title: "What FAIL / WARN / PASS mean", body: '<ul class="ai-actions"><li><b style="color:var(--error)">FAIL \u2014 critical, exploitable.</b> A confirmed weakness an attacker can use right now: open database, working default credentials, readable secrets. Fix these first.</li><li><b style="color:var(--warn)">WARN \u2014 must change security settings.</b> Not directly exploitable on its own, but a real misconfiguration. Attackers chain WARNs together (weak TLS + missing headers + version leak) into a breach \u2014 harden them, do not ignore them.</li><li><b style="color:var(--pass)">PASS (green) \u2014 safe.</b> That check passed. No action needed.</li><li><b>INFO \u2014 observation.</b> Context only: ports seen, banners, timings. No action by itself.</li><li>Rule of thumb: <b>FAIL = fix today \u00b7 WARN = fix this week \u00b7 PASS = leave it \u00b7 INFO = know it.</b></li></ul>' }
+  severity: { title: "What FAIL / WARN / PASS mean", body: '<ul class="ai-actions"><li><b style="color:var(--error)">FAIL \u2014 critical, exploitable.</b> A confirmed weakness an attacker can use right now: open database, working default credentials, readable secrets. Fix these first.</li><li><b style="color:var(--warn)">WARN \u2014 must change security settings.</b> Not directly exploitable on its own, but a real misconfiguration. Attackers chain WARNs together (weak TLS + missing headers + version leak) into a breach \u2014 harden them, do not ignore them.</li><li><b style="color:var(--pass)">PASS (green) \u2014 safe.</b> That check passed. No action needed.</li><li><b>INFO \u2014 observation.</b> Context only: ports seen, banners, timings. No action by itself.</li><li>Rule of thumb: <b>FAIL = fix today \u00b7 WARN = fix this week \u00b7 PASS = leave it \u00b7 INFO = know it.</b></li></ul>' },
+  llm: { title: "LLM researcher coordination", body: '<ul class="ai-actions"><li><b>What it is:</b> after the scan (and the AI strike stage), LabScope sends a redacted summary of the findings to a keyless public LLM endpoint and shows the researcher analysis inside Smart AI analysis.</li><li><b>Keyless endpoints:</b> Pollinations Classic (text.pollinations.ai) still serves plain-text answers with no API key, rate-limited to about 1 request per 45 seconds and 100/day per IP. <b>Find keyless endpoints</b> in Settings probes the candidates from this device and fills in the first that answers.</li><li><b>Coordination:</b> the prompt includes what LabScope found and what its AI strikes confirmed or resisted, so the researcher reasons over real tool output. Its fix order and attacker playbook sit alongside the built-in analysis.</li><li><b>Privacy:</b> credential values and cloud keys are redacted before sending, and traffic uses your proxy when proxy mode is on. Off by default \u2014 only enable for authorised lab targets.</li><li><b>Fallback:</b> if the endpoint is down or rate-limited, the scan warns once and the built-in Smart AI analysis is used unchanged.</li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -1538,6 +1672,32 @@ export function startUi(port = 8790): void {
         .catch(() => { if (!res.headersSent) json(res, 400, { error: "bad request" }); });
       return;
     }
+    if (req.method === "POST" && url === "/llm-probe") {
+      readBody(req, 20_000)
+        .then(async (body) => {
+          let parsed: Record<string, unknown> = {};
+          try {
+            parsed = JSON.parse(body || "{}") as Record<string, unknown>;
+          } catch {
+            json(res, 400, { error: "bad json" });
+            return;
+          }
+          const prev = getProxyUrl();
+          try {
+            const mode = String(parsed.proxyMode ?? "off");
+            if (mode === "custom") setProxy(String(parsed.proxyUrl ?? "") || null);
+            else if (mode === "tor-auto") setProxy("socks5://127.0.0.1:9150");
+            const results = await researcher.probeEndpoints();
+            json(res, 200, { results });
+          } catch (e) {
+            json(res, 200, { results: [], error: String((e as Error)?.message ?? e).slice(0, 160) });
+          } finally {
+            setProxy(prev);
+          }
+        })
+        .catch(() => { if (!res.headersSent) json(res, 400, { error: "bad request" }); });
+      return;
+    }
     if (req.method === "POST" && url === "/scan") {
       readBody(req, 2_000_000)
         .then(async (body) => {
@@ -1604,6 +1764,8 @@ export function startUi(port = 8790): void {
                 udp: opts.udp === undefined ? cfg.udpScan : !!opts.udp,
                 reverse: opts.reverse === undefined ? cfg.reverseEngineering : !!opts.reverse,
                 aiAttack: opts.aiAttack === undefined ? cfg.aiAttack : !!opts.aiAttack,
+                llmResearch: opts.llmResearch === undefined ? cfg.llmResearch : !!opts.llmResearch,
+                llmEndpoint: str(opts.llmEndpoint, 400, "") || cfg.llmEndpoint || undefined,
                 proxyMode: pxMode,
                 proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
                 mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",
@@ -1630,6 +1792,9 @@ export function startUi(port = 8790): void {
               summary: r.summary,
               findings: r.findings,
               counts: r.counts(),
+              researcher: r.researcherText || "",
+              researcherEndpoint: r.researcherEndpoint || "",
+              researcherMs: r.researcherMs || 0,
             });
           } catch (e) {
             send({ type: "error", message: String((e as Error)?.message ?? e) });

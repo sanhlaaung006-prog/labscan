@@ -10,6 +10,7 @@ import { analyzeUrlSample, type ReAnalysis } from "./reverse";
 import { planAttack, type ImportedFinding } from "./importer";
 import * as packets from "./packets";
 import * as aiattack from "./aiattack";
+import * as researcher from "./researcher";
 import { SUBDOMAINS, PATHS_BIG, CREDS_DEFAULT, LOGIN_PATHS, type CredPair } from "./wordlists";
 
 export interface ScanOptions {
@@ -39,6 +40,8 @@ export interface ScanOptions {
   dohUrl?: string; // DoH endpoint override for proxy-mode DNS (config dohUrl)
   labLoginMax?: number; // cap on lab-login attempts (config labLoginMaxAttempts)
   aiAttack?: boolean; // tool toggle: AI multi-planned attacking last stage
+  llmResearch?: boolean; // coordinate with a keyless LLM researcher after the AI stage
+  llmEndpoint?: string; // keyless LLM endpoint template (blank = default)
 }
 
 export interface Target {
@@ -698,6 +701,30 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
         subs: facts.subsFound ?? [],
         extraCreds: [],
       }, { maxSteps: Math.round(4 + aiFrac * 12), step });
+    }
+  }
+
+  // ---- LLM researcher coordination (opt-in, keyless endpoint) ----
+  if (opts.llmResearch) {
+    step("LLM researcher (keyless endpoint): coordinating exploit analysis");
+    const endpoint = (opts.llmEndpoint || "").trim() || researcher.DEFAULT_ENDPOINT;
+    const aiSummaryLine = r.findings
+      .filter((f) => f.section === "AI multi-attack" && f.title.includes("summary"))
+      .map((f) => f.detail)[0] || "";
+    const prompt = researcher.buildPrompt({
+      targetDisplay: target.display, mode: isAttack ? "attack" : "auto", effort: opts.effort,
+      findings: r.findings, aiSummary: aiSummaryLine,
+    });
+    const reply = await researcher.askResearcher(endpoint, prompt, 40_000);
+    if (reply.ok && reply.text.trim()) {
+      r.researcherText = reply.text;
+      r.researcherEndpoint = endpoint;
+      r.researcherMs = reply.ms;
+      const lines = reply.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 14);
+      r.info("LLM researcher", `Researcher analysis received (${(reply.ms / 1000).toFixed(1)}s via keyless endpoint)`, (lines[0] || "full text in Smart AI analysis").slice(0, 240));
+      lines.slice(1).forEach((l, i) => r.info("LLM researcher", `Researcher note ${i + 1}`, l.slice(0, 300)));
+    } else {
+      r.warn("LLM researcher", "Researcher endpoint unreachable", `${reply.error || "no reply"} — built-in Smart AI analysis used instead (endpoint: ${endpoint})`);
     }
   }
 

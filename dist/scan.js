@@ -48,6 +48,7 @@ const reverse_1 = require("./reverse");
 const importer_1 = require("./importer");
 const packets = __importStar(require("./packets"));
 const aiattack = __importStar(require("./aiattack"));
+const researcher = __importStar(require("./researcher"));
 const wordlists_1 = require("./wordlists");
 function parseTarget(raw) {
     let scheme = null;
@@ -759,6 +760,30 @@ async function runScan(opts, r, step) {
                 subs: facts.subsFound ?? [],
                 extraCreds: [],
             }, { maxSteps: Math.round(4 + aiFrac * 12), step });
+        }
+    }
+    // ---- LLM researcher coordination (opt-in, keyless endpoint) ----
+    if (opts.llmResearch) {
+        step("LLM researcher (keyless endpoint): coordinating exploit analysis");
+        const endpoint = (opts.llmEndpoint || "").trim() || researcher.DEFAULT_ENDPOINT;
+        const aiSummaryLine = r.findings
+            .filter((f) => f.section === "AI multi-attack" && f.title.includes("summary"))
+            .map((f) => f.detail)[0] || "";
+        const prompt = researcher.buildPrompt({
+            targetDisplay: target.display, mode: isAttack ? "attack" : "auto", effort: opts.effort,
+            findings: r.findings, aiSummary: aiSummaryLine,
+        });
+        const reply = await researcher.askResearcher(endpoint, prompt, 40_000);
+        if (reply.ok && reply.text.trim()) {
+            r.researcherText = reply.text;
+            r.researcherEndpoint = endpoint;
+            r.researcherMs = reply.ms;
+            const lines = reply.text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 14);
+            r.info("LLM researcher", `Researcher analysis received (${(reply.ms / 1000).toFixed(1)}s via keyless endpoint)`, (lines[0] || "full text in Smart AI analysis").slice(0, 240));
+            lines.slice(1).forEach((l, i) => r.info("LLM researcher", `Researcher note ${i + 1}`, l.slice(0, 300)));
+        }
+        else {
+            r.warn("LLM researcher", "Researcher endpoint unreachable", `${reply.error || "no reply"} — built-in Smart AI analysis used instead (endpoint: ${endpoint})`);
         }
     }
     r.info("Timing", "Total scan time", `${((Date.now() - scanStartedAt) / 1000).toFixed(1)} seconds (effort ${opts.effort})`);

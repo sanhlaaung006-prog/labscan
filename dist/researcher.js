@@ -1,0 +1,156 @@
+"use strict";
+// LLM researcher coordination — LabScope + a keyless public LLM endpoint.
+// After the scan (and the AI strike stage), LabScope sends a REDACTED summary
+// of its findings to a keyless endpoint (Pollinations Classic still serves
+// plain-text answers with no API key: ~1 request/45s per IP, prompt <= 16k
+// chars) and folds the researcher's exploit analysis back into the report.
+// Everything is opt-in (off by default), proxied when proxy mode is on, and
+// degrades gracefully to the built-in Smart AI analysis on any failure.
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
+Object.defineProperty(exports, "__esModule", { value: true });
+exports.CANDIDATES = exports.DEFAULT_ENDPOINT = void 0;
+exports.sanitizeForLlm = sanitizeForLlm;
+exports.buildPrompt = buildPrompt;
+exports.askResearcher = askResearcher;
+exports.probeEndpoints = probeEndpoints;
+const netx = __importStar(require("./net"));
+exports.DEFAULT_ENDPOINT = "https://text.pollinations.ai/{prompt}";
+/** Pollinations' free lane rejects unknown bot UAs with HTTP 400 — send a browser-like one. */
+const RESEARCHER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36";
+/** Known keyless LLM endpoints, probed live by discovery (Settings → AI researcher). */
+exports.CANDIDATES = [
+    { id: "pollinations-get", label: "Pollinations Classic (keyless GET)", url: "https://text.pollinations.ai/{prompt}" },
+    { id: "pollinations-openai", label: "Pollinations Classic OpenAI lane (keyless POST)", url: "https://text.pollinations.ai/openai/chat/completions" },
+];
+/** Strip credential values / cloud keys out of anything sent to a public endpoint. */
+function sanitizeForLlm(text) {
+    return text
+        .replace(/AKIA[0-9A-Z]{16}/g, "[aws-key redacted]")
+        .replace(/((?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)\s*[:=]\s*)\S+/gi, "$1[redacted]")
+        .replace(/(credentials accepted:\s*)\S+/gi, "$1[redacted]")
+        .replace(/(\b[\w.\-]+:[\w.\-!@#$%*+]{4,}\b)(?=\s+at\s+https?:\/\/)/g, "[login redacted]");
+}
+/** Build the researcher brief: what LabScope found and what its AI strikes did. */
+function buildPrompt(args) {
+    const lines = [];
+    lines.push("You are a security researcher coordinating with LabScope, an authorised lab/CTF scanner that has just finished scanning a target. Analyse ONLY the results below and reply in plain text with these sections:");
+    lines.push("1) WHAT WAS FOUND - one line per serious issue, in plain words.");
+    lines.push("2) HOW AN ATTACKER EXPLOITS IT - concrete attacker steps for each critical/warning finding: what they connect to, what they gain, how findings chain together.");
+    lines.push("3) WHAT LABSCOPE TRIED - judge whether its tests were enough and name any missing checks.");
+    lines.push("4) FIX ORDER - ranked fixes, exploitable FAILs first, then WARN hardening.");
+    lines.push("5) SUGGESTED FOLLOW-UP STRIKES - a short list of extra authorised lab checks worth running next.");
+    lines.push("Be direct and specific. Do not invent findings beyond the list. Secrets have been redacted.");
+    lines.push("");
+    lines.push(`Target: ${args.targetDisplay} · Mode: ${args.mode} · Effort: ${args.effort}`);
+    const fails = args.findings.filter((f) => f.sev === "FAIL");
+    const warns = args.findings.filter((f) => f.sev === "WARN");
+    lines.push(`Counts: ${fails.length} FAIL · ${warns.length} WARN · ${args.findings.length} total findings`);
+    if (args.aiSummary)
+        lines.push(`LabScope AI multi-attack outcome: ${args.aiSummary}`);
+    lines.push("", "Findings (FAIL first):");
+    let budget = 12000;
+    for (const f of [...fails, ...warns].slice(0, 40)) {
+        const line = `- [${f.sev}] (${f.section}) ${f.title}${f.detail ? " — " + f.detail : ""}`.slice(0, 300);
+        if (budget <= 0)
+            break;
+        lines.push(line);
+        budget -= line.length;
+    }
+    return sanitizeForLlm(lines.join("\n")).slice(0, 12000);
+}
+/**
+ * Ask the keyless endpoint. Two shapes are supported:
+ * - GET template (Pollinations Classic): `{prompt}` is replaced with the
+ *   URL-encoded prompt (or appended), plain-text reply.
+ * - OpenAI-style POST (`.../chat/completions`): JSON in/out, no key.
+ */
+async function askResearcher(endpoint, prompt, timeoutMs = 30000) {
+    const t0 = Date.now();
+    const err = (m) => ({ ok: false, text: "", ms: Date.now() - t0, error: m });
+    const ep = (endpoint || "").trim() || exports.DEFAULT_ENDPOINT;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), timeoutMs);
+    try {
+        let text = "";
+        if (ep.includes("/chat/completions")) {
+            const res = await netx.proxyFetch(ep, {
+                method: "POST",
+                headers: { "content-type": "application/json", "user-agent": RESEARCHER_UA },
+                body: JSON.stringify({ model: "gpt-oss-20b", messages: [{ role: "user", content: prompt }] }),
+                signal: ctl.signal,
+            });
+            if (!res.ok)
+                return err(`HTTP ${res.status}${res.status === 402 || res.status === 429 ? " (rate-limited free lane: ~1 request/45s, max 100/day)" : ""}`);
+            const data = (await res.json().catch(() => null));
+            text = String(data?.choices?.[0]?.message?.content ?? "");
+        }
+        else {
+            let url = ep.includes("{prompt}")
+                ? ep.replace("{prompt}", encodeURIComponent(prompt))
+                : `${ep.replace(/\/+$/, "")}/${encodeURIComponent(prompt)}`;
+            if (!/[?&]seed=/.test(url))
+                url += `${url.includes("?") ? "&" : "?"}seed=${Math.floor(Math.random() * 1_000_000_000)}`;
+            const res = await netx.proxyFetch(url, { headers: { "user-agent": RESEARCHER_UA }, signal: ctl.signal });
+            if (!res.ok)
+                return err(`HTTP ${res.status}${res.status === 402 || res.status === 429 ? " (rate-limited free lane: ~1 request/45s, max 100/day)" : ""}`);
+            text = await res.text().catch(() => "");
+        }
+        text = text.trim().slice(0, 9000);
+        if (!text)
+            return err("empty reply from endpoint");
+        return { ok: true, text, ms: Date.now() - t0 };
+    }
+    catch (e) {
+        const msg = e?.name === "AbortError"
+            ? `timeout after ${Math.round(timeoutMs / 1000)}s`
+            : String(e?.message ?? e).slice(0, 160);
+        return err(msg);
+    }
+    finally {
+        clearTimeout(timer);
+    }
+}
+/** Probe the known keyless candidates from this device (deployment discovery). */
+async function probeEndpoints(timeoutMs = 15000) {
+    const out = [];
+    for (let i = 0; i < exports.CANDIDATES.length; i++) {
+        const c = exports.CANDIDATES[i];
+        const r = await askResearcher(c.url, "Reply with exactly: OK", timeoutMs);
+        out.push({ id: c.id, label: c.label, url: c.url, ok: r.ok, ms: r.ms, error: r.error });
+        if (i < exports.CANDIDATES.length - 1)
+            await new Promise((res) => setTimeout(res, 1200));
+    }
+    return out;
+}

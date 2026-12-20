@@ -33,6 +33,8 @@ exports.DEFAULT_CONFIG = {
     udpScan: true,
     reverseEngineering: true,
     aiAttack: true,
+    llmResearch: false,
+    llmEndpoint: "",
     proxyMode: "off",
     proxyUrl: "",
     scanMode: "auto",
@@ -83,7 +85,7 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     }
     if (typeof r.rememberTarget === "boolean")
         out.rememberTarget = r.rememberTarget;
-    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "maxConfirmed"]) {
+    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed"]) {
         if (typeof r[k] === "boolean")
             out[k] = r[k];
     }
@@ -95,6 +97,8 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
         out.scanMode = r.scanMode;
     if (typeof r.dohUrl === "string")
         out.dohUrl = r.dohUrl.trim().slice(0, 300);
+    if (typeof r.llmEndpoint === "string")
+        out.llmEndpoint = r.llmEndpoint.trim().slice(0, 400);
     const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
     if (!Number.isNaN(lma))
         out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));

@@ -42,6 +42,8 @@ interface Args {
   importReport?: string;
   dohUrl: string;
   aiAttack: boolean;
+  llmResearch: boolean;
+  llmEndpoint: string;
   labLoginMax: number;
   ui: boolean;
   uiPort: number;
@@ -88,6 +90,8 @@ function usage(): string {
     "  --import-report <f>   attack mode: LabScope JSON/Markdown/text report to target its findings",
     "  --doh-url <url>       DNS-over-HTTPS endpoint for proxy-mode DNS (or config/env)",
     "  --lab-login-max <n>   cap lab-login attempts per run, 10-250 (or config)",
+    "  --llm                 coordinate with a keyless LLM researcher endpoint after the scan",
+    "  --llm-url <tpl>       keyless LLM endpoint, {prompt} GET template or .../chat/completions (or config)",
     "  CONFIG                labscan.config.json in the working directory (or",
     "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
     "  -h, --help            this help",
@@ -109,7 +113,7 @@ function parseArgs(argv: string[]): Args {
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
     exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
     reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
-    dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack,
+    dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint,
     ui: false, uiPort: 8790,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -122,6 +126,9 @@ function parseArgs(argv: string[]): Args {
       case "--brute-login": a.bruteLogin = true; break;
       case "--no-brute-login": a.bruteLogin = false; break;
       case "--no-ai-attack": a.aiAttack = false; break;
+      case "--llm": a.llmResearch = true; break;
+      case "--no-llm": a.llmResearch = false; break;
+      case "--llm-url": a.llmEndpoint = next(); break;
       case "--creds": a.credsFile = next(); break;
       case "--login-url": a.loginUrl = next(); break;
       case "--user-field": a.userField = next(); break;
@@ -170,6 +177,8 @@ function parseArgs(argv: string[]): Args {
           a.dohUrl = arg.slice(10);
         } else if (arg.startsWith("--lab-login-max=")) {
           a.labLoginMax = parseInt(arg.slice(16), 10);
+        } else if (arg.startsWith("--llm-url=")) {
+          a.llmEndpoint = arg.slice(10);
         } else if (arg.startsWith("--mode=")) {
           a.mode = arg.slice(7);
         } else if (arg.startsWith("--import-report=")) {
@@ -311,6 +320,8 @@ async function main(): Promise<void> {
     dohUrl: args.dohUrl || undefined,
     labLoginMax: Number.isNaN(args.labLoginMax) ? undefined : Math.min(250, Math.max(10, args.labLoginMax)),
     aiAttack: args.aiAttack,
+    llmResearch: args.llmResearch,
+    llmEndpoint: args.llmEndpoint || undefined,
   };
 
   const t0 = Date.now();
@@ -319,6 +330,10 @@ async function main(): Promise<void> {
 
   const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
   console.log(r.toText(color));
+  if (r.researcherText) {
+    console.log(`\n== LLM researcher (keyless endpoint ${r.researcherEndpoint}, ${(r.researcherMs / 1000).toFixed(1)}s) ==`);
+    console.log(r.researcherText);
+  }
 
   const t = parseTarget(args.target);
   const meta: Record<string, string | number | boolean> = {

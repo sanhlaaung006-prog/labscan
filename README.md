@@ -467,3 +467,39 @@ chips — **FAIL** (red) critical & exploitable, fix first · **WARN**
 **PASS** (green) safe · **INFO** observation — with a **Severity guide**
 button opening the full explanation (also in the CLI text report and the
 Markdown export footer).
+
+## v11 — Smart AI analysis narrates findings; LLM researcher coordination (keyless)
+
+**Smart AI analysis now explains itself.** The results card grew from a
+score + "fix first" list into four sections built from the actual
+findings:
+
+- **What we found** — the top FAILs (then WARNs) in plain words.
+- **How hackers can exploit it** — a concrete attacker playbook per
+  finding (unauthenticated Redis dump, Docker-API-to-root, leaked-secret
+  replay, clickjacking chains, CVE matching, credential replay…),
+  generated from the finding text.
+- **What LabScope tried** — stage-by-stage narration derived from the
+  sections present (DNS/WHOIS recon, port/UDP probes, HTTP/TLS audit,
+  brute force, active probes, RE triage, AI strikes with confirmed/resisted
+  counts, proxy cover…).
+- **What LabScope can do next** — contextual next steps: re-strike
+  confirmed paths in Attack mode via report import, fix order, artifact
+  quarantine, covered re-runs, enabling the researcher.
+
+**LLM researcher coordination.** New Tools tile **"LLM researcher"**
+(off by default, opt-in) plus a Settings → *AI researcher (LLM)* card.
+After the AI strike stage, LabScope sends a **redacted** summary of its
+findings (plus the AI strike outcomes, so the researcher reasons over
+real tool output) to a **keyless** public LLM endpoint and folds the
+reply into the report (`LLM researcher` findings, a coordination block
+in Smart AI analysis, and a CLI stdout section). Verified keyless lanes
+(Dec 2026): Pollinations Classic — `GET text.pollinations.ai/{prompt}`
+(plain text) and its OpenAI-compatible POST lane (model `openai-fast` /
+`gpt-oss-20b`); free tier ≈1 request/45s per network, ≤100/day, prompt
+≤16k chars. Settings includes **Find keyless endpoints**, which probes
+the candidates from this device (through the proxy when on) and fills in
+the first that answers; the endpoint is editable (`--llm`,
+`--llm-url <tpl>`). Credential values and cloud keys are redacted before
+sending; any failure (down/rate-limited) warns once and the built-in
+analysis is used unchanged.

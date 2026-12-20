@@ -31,6 +31,8 @@ export interface LabConfig {
   udpScan: boolean; // tool toggle: packet-level UDP scan (effort >= 1.5)
   reverseEngineering: boolean; // tool toggle: automated RE triage (Max, on artifact hits)
   aiAttack: boolean; // tool toggle: AI multi-planned attacking (last stage, Max/Attack)
+  llmResearch: boolean; // coordinate with a keyless LLM researcher endpoint after the scan (opt-in)
+  llmEndpoint: string; // keyless LLM endpoint template (blank = Pollinations Classic)
   proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
   proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
   scanMode: "auto" | "attack"; // UI/CLI default: auto (recon->tests->late attack) | attack (advanced methods first)
@@ -62,6 +64,8 @@ export const DEFAULT_CONFIG: LabConfig = {
   udpScan: true,
   reverseEngineering: true,
   aiAttack: true,
+  llmResearch: false,
+  llmEndpoint: "",
   proxyMode: "off",
   proxyUrl: "",
   scanMode: "auto",
@@ -103,13 +107,14 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
-  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "maxConfirmed"] as const) {
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "llmResearch", "maxConfirmed"] as const) {
     if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   }
   if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto") out.proxyMode = r.proxyMode;
   if (typeof r.proxyUrl === "string") out.proxyUrl = r.proxyUrl.trim().slice(0, 500);
   if (r.scanMode === "auto" || r.scanMode === "attack") out.scanMode = r.scanMode;
   if (typeof r.dohUrl === "string") out.dohUrl = r.dohUrl.trim().slice(0, 300);
+  if (typeof r.llmEndpoint === "string") out.llmEndpoint = r.llmEndpoint.trim().slice(0, 400);
   const lma = parseInt(String(r.labLoginMaxAttempts ?? ""), 10);
   if (!Number.isNaN(lma)) out.labLoginMaxAttempts = Math.min(250, Math.max(10, lma));
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
