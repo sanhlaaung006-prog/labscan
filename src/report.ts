@@ -63,7 +63,7 @@ export class Report {
     const out: string[] = [];
     if (this.header) out.push(this.header, "");
     if (this.summary.length) {
-      out.push(color ? `${BOLD}== Smart analysis (in plain words) ==${RESET}` : "== Smart analysis (in plain words) ==");
+      out.push(color ? `${BOLD}== Offensive verdict (attacker's view) ==${RESET}` : "== Offensive verdict (attacker's view) ==");
       for (const s of this.summary) out.push(`- ${s}`);
       out.push("");
     }
@@ -79,7 +79,7 @@ export class Report {
     const c = this.counts();
     out.push(color ? `${BOLD}== Summary ==${RESET}` : "== Summary ==");
     out.push(`Findings: ${c.PASS} pass · ${c.WARN} warn · ${c.FAIL} fail · ${c.INFO} info`);
-    out.push("Severity guide: FAIL = critical and exploitable — fix first · WARN = not directly exploitable alone, but you must change these security settings (attackers chain warnings) · PASS (green) = safe, check passed · INFO = observation/context");
+    out.push("Severity guide: FAIL = critical — penetrable now, hit these first · WARN = chained weakness — attackers combine these into paths · PASS = held firm, resisted this run · INFO = observation/context");
     out.push("LabScope — authorised lab/CTF testing only. Verify findings before acting.");
     return out.join("\n");
   }
@@ -93,7 +93,7 @@ export class Report {
     for (const [k, v] of Object.entries(meta)) lines.push(`- **${k}**: ${v}`);
     lines.push("");
     if (this.summary.length) {
-      lines.push("## Smart analysis (in plain words)", "");
+      lines.push("## Offensive verdict (attacker's view)", "");
       for (const s of this.summary) lines.push(`- ${s}`);
       lines.push("");
     }

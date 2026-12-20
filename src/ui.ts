@@ -317,6 +317,7 @@ const HTML = `<!doctype html>
   .ripple .rr{position:absolute;border-radius:50%;background:currentColor;opacity:.16;transform:scale(0);
     pointer-events:none;animation:rip .55s ease-out forwards}
   @keyframes rip{to{transform:scale(1);opacity:0}}
+  .chip-btn.sel{background:var(--secondary-container);color:var(--on-secondary-container)}
   .slide-switch{position:relative;display:flex;background:var(--secondary-container);border-radius:999px;padding:4px;margin:6px 0 2px;max-width:340px}
   .slide-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:var(--primary);border-radius:999px;transition:transform .22s cubic-bezier(.2,0,0,1);z-index:0}
   .slide-switch.apk .slide-thumb{transform:translateX(100%)}
@@ -348,6 +349,30 @@ const HTML = `<!doctype html>
 <main>
   <!-- ============ SCAN VIEW ============ -->
   <section id="view-scan">
+    <div class="card" id="hackCard">
+      <h2><span class="hic">${svg("swords")}</span> Autonomous hacker</h2>
+      <p class="desc">Human-in-the-loop: pick the mode and tools here, then LabScope runs the whole kill chain itself — recon, attack surface, vulnerability exploitation, credential strikes, penetration verdict. Authorised lab targets only (one-time confirmation, like Max).</p>
+      <div class="seg small" id="hackModeSeg" role="group" aria-label="Hacker mode">
+        <button type="button" class="ripple" data-value="off"><span class="check-ic">${svg("check", "ic sm")}</span><span>Scan normally</span></button>
+        <button type="button" class="ripple" data-value="focused"><span class="check-ic">${svg("check", "ic sm")}</span><span>Focused</span></button>
+        <button type="button" class="ripple" data-value="aggressive"><span class="check-ic">${svg("check", "ic sm")}</span><span>Aggressive</span></button>
+        <button type="button" class="ripple" data-value="full"><span class="check-ic">${svg("check", "ic sm")}</span><span>Full</span></button>
+      </div>
+      <div id="hackToolsWrap" style="display:none">
+        <div class="lbl" style="margin-top:10px">Tools — you pick, it executes</div>
+        <div id="hackTools" style="display:flex;flex-wrap:wrap;gap:8px">
+          <button type="button" class="chip-btn ripple sel" data-tool="recon">Recon</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="web">Web attacks</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="api">API attacks</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="brute">Brute force</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="secrets">SecretHunter</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="cloud">Cloud</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="attacks">Advanced attacks</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="re">RE / artifacts</button>
+          <button type="button" class="chip-btn ripple sel" data-tool="llm">LLM advisor</button>
+        </div>
+      </div>
+    </div>
     <div class="card" id="attackPanel">
       <h2><span class="hic">${svg("upload")}</span> Report import</h2>
       <p class="desc">Import a previous vulnerability report to target its findings directly — LabScope strikes them first against an authorised target. Skip the import for a normal scan.</p>
@@ -934,7 +959,7 @@ function bindSwitch(id, cb){
 }
 
 /* ---------- scan state ---------- */
-var state = { effort: settings.defaultEffort, scanning:false, done:null };
+var state = { effort: settings.defaultEffort, hack: "off", scanning:false, done:null };
 var EFFORT_DESC = {
   Lite:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words. Slide up for more coverage.",
   Medium:"Medium · Deeper recon — the port list grows smoothly with the bar, full 1,000-port scan at 2.0, plus exposure/smart probes.",
@@ -1057,7 +1082,7 @@ function snack(msg){
 function setScanning(on){
   state.scanning = on;
   $("scanBtn").disabled = on;
-  $("scanBtnTxt").textContent = on ? "Scanning…" : "Scan target";
+  $("scanBtnTxt").textContent = on ? "Scanning…" : (state.hack !== "off" ? "Run autonomous hack" : "Scan target");
   $("effortBar").disabled = on;
   $("progressWrap").style.display = on ? "block" : "none";
   if (on) $("stepList").innerHTML = "";
@@ -1077,11 +1102,11 @@ function startScan(){
   if (state.scanning) return;
   var target = $("target").value.trim();
   if (!target){ snack("Enter a website, domain or IP first."); $("target").focus(); return; }
-  if ((state.effort > 2) && !settings.maxConfirmed){
+  if ((state.effort > 2 || state.hack !== "off") && !settings.maxConfirmed){
     openMaxDialog();
     return;
   }
-  var authorised = state.effort > 2;
+  var authorised = state.effort > 2 || state.hack !== "off";
   if (settings.rememberTarget) storeSet("labscan-last-target", target); else storeSet("labscan-last-target", null);
   $("actions").style.display = "none";
   state.done = null;
@@ -1091,7 +1116,9 @@ function startScan(){
   addStep("starting");
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
-    bruteLogin: (state.effort > 2) && settings.labLoginEnabled,
+    autoHack: state.hack === "off" ? undefined : state.hack,
+    hackTools: state.hack === "off" ? undefined : [].slice.call(document.querySelectorAll("#hackTools .chip-btn.sel")).map(function(b){ return b.getAttribute("data-tool"); }),
+    bruteLogin: (state.effort > 2 || state.hack !== "off") && settings.labLoginEnabled,
     credsText: settings.labLoginCreds,
     loginUrl: settings.labLoginUrl,
     userField: settings.labLoginUserField,
@@ -1170,7 +1197,7 @@ function aiCard(ev){
   html += '<p class="desc">Risk indication <b>' + score + "/100 \u00b7 " + grade + "</b> \u2014 automatic scoring from finding severity (" + fails.length + " critical, " + warnCount + " warnings).</p>";
   html += '<div class="linear riskbar" style="margin:12px 0 6px"><div class="riskfill" style="width:' + score + "%;background:" + gradeColor + '"></div></div>';
   if (ev.summary && ev.summary.length){
-    html += '<div class="lbl" style="margin-top:12px">In plain words</div><ul class="ai-actions">';
+    html += '<div class="lbl" style="margin-top:12px">Attacker\'s view (plain words)</div><ul class="ai-actions">';
     ev.summary.forEach(function(sm){ html += "<li>" + esc(sm) + "</li>"; });
     html += "</ul>";
   }
@@ -1237,7 +1264,7 @@ function aiCard(ev){
   var next = [];
   var aiConfirmed = aiFindings.filter(function(f){ return f.sev === "FAIL" && /: confirmed$/.test(f.title); }).length;
   if (aiConfirmed) next.push("Re-scan after patching to verify every fix \u2014 import this report (Download \u2192 JSON) as the strike list.");
-  if (fails.length) next.push("Fix the FAILs first (exploitable now), then the WARNs (hardening), then re-scan.");
+  if (fails.length) next.push("Hit the FAILs first (penetrable now), chain the WARNs next, then re-scan to confirm the kills.");
   if (findings.some(function(f){ return f.section === "Reverse engineering" && f.sev === "FAIL"; })) next.push("Quarantine flagged artifacts and send them for manual reverse engineering; rotate any exposed secrets first.");
   if (!settings.llmResearch && !ev.researcher) next.push("Enable the LLM researcher in Tools to coordinate a keyless public LLM for a second-opinion exploit analysis.");
   if (settings.proxyMode === "off") next.push("Re-run behind proxy/Tor (Settings \u2192 Anonymity) to test from a covered position.");
@@ -1750,6 +1777,15 @@ function setView(name){
 document.querySelectorAll("#viewSwitch .slide-btn").forEach(function(b){
   b.addEventListener("click", function(){ setView(b.getAttribute("data-view")); });
 });
+bindSeg("hackModeSeg", function(v){
+  state.hack = v || "off";
+  var wrap = $("hackToolsWrap"); if (wrap) wrap.style.display = state.hack === "off" ? "none" : "";
+  if (!state.scanning) $("scanBtnTxt").textContent = state.hack !== "off" ? "Run autonomous hack" : "Scan target";
+});
+paintSeg("hackModeSeg", "off");
+document.querySelectorAll("#hackTools .chip-btn").forEach(function(b){
+  b.addEventListener("click", function(){ b.classList.toggle("sel"); });
+});
 
 /* ---------- APK Builder (client) ---------- */
 var apkSourceKind = "url";
@@ -2203,6 +2239,30 @@ export function startUi(port = 8790): void {
             res.end();
             return;
           }
+          const hackMode = ["focused", "aggressive", "full"].includes(String(opts.autoHack ?? "")) ? String(opts.autoHack) : "";
+          const toolArr = Array.isArray(opts.hackTools) ? (opts.hackTools as string[]).map(String) : null;
+          const applyHack = (o: Record<string, unknown>): Record<string, unknown> => {
+            if (!hackMode) return o;
+            o.autoHack = hackMode;
+            o.effort = hackMode === "focused" ? 2.2 : hackMode === "aggressive" ? 2.6 : 3;
+            o.activeProbes = true;
+            o.aiAttack = true;
+            if (hackMode !== "focused") o.hackerMode = true;
+            if (toolArr) {
+              const has = (k: string) => toolArr.includes(k);
+              o.whois = has("recon"); o.udp = has("recon");
+              o.webexploit = has("web"); o.exposureProbes = has("web"); o.smartProbes = has("web");
+              o.apitest = has("api");
+              o.subdomains = has("brute"); o.paths = has("brute");
+              o.bruteLogin = has("brute");
+              o.secretHunter = has("secrets");
+              o.cloudSec = has("cloud");
+              o.attacks = has("attacks");
+              o.reverse = has("re"); o.payloadLab = has("re");
+              o.llmResearch = has("llm");
+            }
+            return o;
+          };
           const single = parsed.targets.length === 1;
           const pxRaw = String(opts.proxyMode ?? cfg.proxyMode);
           const pxMode = (pxRaw === "off" || pxRaw === "custom" || pxRaw === "tor-auto" ? pxRaw : cfg.proxyMode) as "off" | "custom" | "tor-auto";
@@ -2264,7 +2324,7 @@ export function startUi(port = 8790): void {
               }
               const r = new Report();
               try {
-                const code = await runScan(mkOpts(t), r, (msg) => send({ type: "step", msg: prefix + msg }));
+                const code = await runScan(applyHack(mkOpts(t)) as never, r, (msg) => send({ type: "step", msg: prefix + msg }));
                 const meta: Record<string, string | number | boolean> = {
                   target: t,
                   effort,

@@ -7,6 +7,7 @@ import * as secretshunter from "./secretshunter";
 import * as cloudsec from "./cloudsec";
 import * as payloadlab from "./payloadlab";
 import * as aianalyst from "./aianalyst";
+import * as attacks from "./attacks";
 import * as brute from "./brute";
 import { runOperator } from "./operator";
 import { getCapabilities } from "./device";
@@ -57,6 +58,8 @@ export interface ScanOptions {
   secretHunter?: boolean; // tool toggle: client-side secret discovery; default true
   cloudSec?: boolean; // tool toggle: cloud/infrastructure exposure checks; default true
   payloadLab?: boolean; // tool toggle: build the payload-lab test package; default true
+  attacks?: boolean; // tool toggle: advanced attacks (JWT/takeover/WAF-evasion/basic-auth); default true
+  autoHack?: string; // autonomous hacker mode: focused | aggressive | full (human picks mode+tools, run is autonomous)
   hackerMode?: boolean; // full hacker mode: replay every found credential/result everywhere + strike all surfaces (time-boxed, authorised only)
 }
 
@@ -179,7 +182,7 @@ function buildSummary(r: Report, t: Target, f: Facts): string[] {
       s.push(`${f.openPorts.length} open port${f.openPorts.length === 1 ? "" : "s"}: ${names.join(", ")}${more}.`);
       const risky = f.openPorts.filter((o) => netx.severityForPort(o.port) !== "INFO").slice(0, 2);
       for (const o of risky) {
-        s.push(`Watch out: port ${o.port}${o.service ? ` (${o.service})` : ""} is open — ${netx.severityNote(o.port)}.`);
+        s.push(`Prime entry point: port ${o.port}${o.service ? ` (${o.service})` : ""} is open — ${netx.severityNote(o.port)}.`);
       }
     }
   }
@@ -194,9 +197,9 @@ function buildSummary(r: Report, t: Target, f: Facts): string[] {
   if (headerAny) {
     if (headerWarns.length) {
       const names = headerWarns.slice(0, 4).map((x) => x.title.replace(/ missing$/, "").replace(/ too short$/, ""));
-      s.push(`Missing or weak security headers: ${names.join(", ")}.`);
+      s.push(`Defense gaps (headers): ${names.join(", ")} — attackers chain these.`);
     } else {
-      s.push("Key security headers are present.");
+      s.push("Header defenses present — the XSS/clickjacking surface is reduced.");
     }
   }
 
@@ -210,7 +213,7 @@ function buildSummary(r: Report, t: Target, f: Facts): string[] {
   }
 
   const exposed = r.findings.filter((x) => x.section === "Exposure" && x.sev === "FAIL");
-  for (const x of exposed.slice(0, 3)) s.push(`Sensitive file exposed: ${x.title.replace("Exposed: ", "")}.`);
+  for (const x of exposed.slice(0, 3)) s.push(`Loose file readable: ${x.title.replace("Exposed: ", "")} — grab it for secrets and source.`);
 
   if (f.subsFound) {
     if (f.wildcard) s.push("Wildcard DNS: every subdomain resolves, so brute-force results are unreliable.");
@@ -224,24 +227,24 @@ function buildSummary(r: Report, t: Target, f: Facts): string[] {
   if (f.subFollowChecked > 0) s.push(`Follow-up: ${f.subFollowChecked} discovered subdomain(s) answered on the web.`);
   if (f.pathTried > 0) {
     s.push(f.pathInteresting > 0
-      ? `Path check: ${f.pathInteresting} interesting paths found (of ${f.pathTried}).`
-      : `Path check: nothing sensitive found (${f.pathTried} paths tried).`);
+      ? `Path check: ${f.pathInteresting} loose path(s) found of ${f.pathTried} tried.`
+      : `Path check: nothing loose found (${f.pathTried} paths tried).`);
   }
   if (f.loginFormUrl) s.push(`Login form discovered at ${f.loginFormUrl}.`);
-  if (f.loginFound) s.push(`Login check: weak credentials work (${f.loginFound}). Change them now.`);
-  else if (f.loginTried > 0) s.push(`Login check: default credentials did not work (${f.loginTried} tried).`);
+  if (f.loginFound) s.push(`Login check: PENETRABLE — weak credentials accepted (${f.loginFound}). Account is yours.`);
+  else if (f.loginTried > 0) s.push(`Login check: held firm — ${f.loginTried} default credential pair(s) refused.`);
   if (f.operatorActions > 0) s.push(`Smart operator applied ${f.operatorActions} targeted decision(s) during this scan.`);
 
-  // Smart analysis: priority fix + risk indication from finding severity.
+  // Offensive verdict: what is penetrable, critical, weak — attacker's-eye framing.
   const counts = r.counts();
   const failCount = r.findings.filter((x) => x.sev === "FAIL").length;
   const warnCount = counts.WARN || 0;
   const firstFail = r.findings.find((x) => x.sev === "FAIL");
   if (firstFail) {
-    s.push(`Smart analysis — fix first: ${firstFail.title}${firstFail.detail ? ` (${firstFail.detail})` : ""}.`);
+    s.push(`Critical hit: ${firstFail.title} is penetrable now${firstFail.detail ? ` — ${firstFail.detail}` : ""}.`);
   }
   const riskScore = Math.min(100, failCount * 20 + warnCount * 4);
-  s.push(`Risk indication ${riskScore}/100 from ${failCount} critical and ${warnCount} warning finding(s).`);
+  s.push(`Threat score ${riskScore}/100 — ${failCount} critical (exploitable) and ${warnCount} chained weaknesses.`);
 
   return s.slice(0, 12);
 }
@@ -272,7 +275,7 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
     `LabScope — authorised lab/CTF security audit\n` +
     `Target: ${target.display}   Host: ${target.host}\n` +
     `Date: ${new Date().toISOString()}\n` +
-    `Effort: L${opts.effort} (${effortName(opts.effort)})${opts.authorised ? " · authorised=YES" : " · authorised=no (brute phases gated off)"}`;
+    `Effort: L${opts.effort} (${effortName(opts.effort)})${opts.authorised ? " · authorised=YES" : " · authorised=no (brute phases gated off)"}${opts.autoHack ? `\nMode: AUTONOMOUS HACK (${opts.autoHack}) \u2014 kill chain: recon \u2192 attack surface \u2192 exploitation \u2192 credential strikes \u2192 verdict` : ""}`;
 
   const facts: Facts = {
     ips: [], cname: null, geoSentence: null, checkedPorts: 0, openPorts: [],
@@ -514,6 +517,15 @@ export async function runScan(opts: ScanOptions, r: Report, step: (msg: string) 
       try {
         await cloudsec.runCloudSec(modCtx, { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) });
       } catch (e) { r.info("Cloud & infrastructure", "Suite failed", String(e)); }
+    }
+    if (opts.attacks !== false && opts.effort >= 1.5) {
+      step("advanced attacks (JWT \u00b7 takeover \u00b7 WAF evasion \u00b7 default creds)");
+      try {
+        await attacks.runAttacks(
+          { baseUrl, target: target.display, host: target.host, cname: facts.cname ?? undefined, authorised: opts.authorised, effort: opts.effort },
+          { onResult: (res) => r.add(res.sev, res.category, res.title, res.detail) },
+        );
+      } catch (e) { r.info("Advanced attacks", "Suite failed", String(e)); }
     }
   }
 

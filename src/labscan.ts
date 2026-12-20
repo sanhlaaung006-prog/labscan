@@ -38,6 +38,8 @@ interface Args {
   secretHunter: boolean;
   cloudSec: boolean;
   payloadLab: boolean;
+  attacks: boolean;
+  autoHack?: string;
   exposureProbes: boolean;
   smartProbes: boolean;
   activeProbes: boolean;
@@ -95,6 +97,8 @@ function usage(): string {
     "  --tor                 shortcut for --proxy-mode tor-auto",
     "  --no-reverse          skip automated RE triage of artifacts (or config)",
     "  --targets <file>       scan many targets at once (one per line; commas work too)",
+    "  --autohack             autonomous hacker run: --autohack (full) | --autohack-focused |",
+    "                         --autohack-aggressive — requires --authorised (human-in-the-loop)",
     "  --no-webexploit / --no-apitest / --no-secrethunter / --no-cloudsec / --no-payloadlab",
     "                         skip individual offensive-security modules",
     "  --analyze <file>      reverse-engineering triage of a local file, then exit",
@@ -131,7 +135,7 @@ function parseArgs(argv: string[]): Args {
     subdomains: cfg.subdomains, paths: cfg.paths,
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
     exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
-    webexploit: true, apitest: true, secretHunter: true, cloudSec: true, payloadLab: true,
+    webexploit: true, apitest: true, secretHunter: true, cloudSec: true, payloadLab: true, attacks: true, autoHack: undefined,
     reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl,
     dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack, llmResearch: cfg.llmResearch, llmEndpoint: cfg.llmEndpoint, llmMode: cfg.llmMode, hackerMode: cfg.hackerMode,
     ui: false, uiPort: 8790,
@@ -179,6 +183,9 @@ function parseArgs(argv: string[]): Args {
       case "--proxy-url": a.proxyUrl = next(); break;
       case "--tor": a.proxyMode = "tor-auto"; break;
       case "--targets": a.targetsFile = next(); break;
+      case "--autohack": a.autoHack = "full"; break;
+      case "--autohack-focused": a.autoHack = "focused"; break;
+      case "--autohack-aggressive": a.autoHack = "aggressive"; break;
       case "--no-webexploit": a.webexploit = false; break;
       case "--no-apitest": a.apitest = false; break;
       case "--no-secrethunter": a.secretHunter = false; break;
@@ -336,7 +343,7 @@ async function main(): Promise<void> {
     subdomains: args.subdomains,
     paths: args.paths,
     webexploit: args.webexploit, apitest: args.apitest, secretHunter: args.secretHunter,
-    cloudSec: args.cloudSec, payloadLab: args.payloadLab,
+    cloudSec: args.cloudSec, payloadLab: args.payloadLab, attacks: args.attacks, autoHack: args.autoHack,
     whois: args.whois,
     tls: args.tls,
     deepHttp: args.deepHttp,
@@ -359,6 +366,17 @@ async function main(): Promise<void> {
     hackerMode: args.hackerMode,
   };
 
+  if (opts.autoHack) {
+    if (!opts.authorised && !opts.hackerMode) {
+      console.error("Autonomous hack requires --authorised (human-in-the-loop gate). Re-run with --authorised to confirm you own the target.");
+      process.exit(2);
+    }
+    opts.effort = opts.autoHack === "focused" ? 2.2 : opts.autoHack === "aggressive" ? 2.6 : 3;
+    opts.activeProbes = true;
+    opts.aiAttack = true;
+    if (opts.autoHack !== "focused") opts.hackerMode = true;
+    console.error(`\u25b8 AUTONOMOUS HACK (${opts.autoHack}) \u2014 kill chain: recon \u2192 attack surface \u2192 exploitation \u2192 credential strikes \u2192 verdict`);
+  }
   const coolCfg = cfg.scanCooldownSec;
   const parsedT = parseTargets(
     args.targetsFile ? readFileSync(args.targetsFile, "utf8") + "\n" + args.target : args.target,

@@ -30,8 +30,10 @@ Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
 - **AI offensive analyst** (`aianalyst.ts`) — deterministic finding→chain reasoning (10 chain
   rules: credential replay, data-store takeover, source disclosure, IDOR privesc, cloud
   credential theft, session hijack, trojanised build, schema takeover, token replay, phishing
-  relay) with confidence, verification steps, remediation, smart next actions, and plain-language
-  lines merged into the Smart analysis card.
+  relay) with a **verdict-first, attacker-shaped output**: `VERDICT: PENETRABLE / CRITICAL /
+  WEAK / SOLID`, the entry move, the payoff if it lands, and the attacker's next move —
+  plus confidence, verification steps and remediation (the fix side), merged into the Smart
+  analysis card.
 - **Integration** — the web-exploitation, API-testing and SecretHunter modules are now wired
   into the scan pipeline (they existed but were not called); new CLI toggles
   `--no-webexploit / --no-apitest / --no-secrethunter / --no-cloudsec / --no-payloadlab`;
@@ -45,6 +47,10 @@ Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
 - **Reverse engineering lab + APK builder** (`apkbuilder.ts`, `reverse.ts`) — add any APK/ZIP/JS/HTML and inject **inert lab payloads** (beacon, credential-sink, SMS-sink, overlay, dynamic-loader, exfil-sim) into `assets/labscan_inject/` for RE testing; a pure-TypeScript ZIP reader/writer performs **web2apk / zip2apk / html2apk** builds with **auto healing** (folder unwrapping, index.html creation, non-web binary drop, cleartext-http fixes, oversize truncation) and **smart decision-making** (package id + app name derivation, each with a reason string). Builds emit a complete Gradle project (WebView `MainActivity.java` compile-verified against a generated stub SDK when `javac` exists), plus an optional real APK when `gradle` or `aapt`+`d8`+`apksigner` are on PATH. Every injection/build runs an immediate **RE self-test** (injected markers re-detected from the output) and every derived report attack passes through `analyzeBuffer` triage first.
 - **Attack mode removed** — the scan is one auto pipeline (recon → vuln tests → late-stage strikes at Max). Imported report findings (`--import-report`, UI **Report import** card) still drive targeted strikes in authorised runs.
 - **Smart analysis merged** — the plain-words summary now sits inside the Smart analysis card as its "In plain words" section (also renamed in text/markdown reports).
+- **Advanced attack suite** (`attacks.ts`) — JWT forge (alg=none + HS weak-secret cracking),
+  subdomain takeover (12 CNAME services + unclaimed-body signatures), WAF/filter evasion
+  (5 encoding variants × 5 parameter shapes), default basic-auth credential strikes
+  (mutating, authorised runs only). Wired into the standard pipeline at effort ≥ 1.5.
 
 ## Deploy for real research use
 
@@ -129,6 +135,25 @@ The Scan input is a **scope box**, not a single-target field:
   combined Markdown/JSON. The CLI takes comma-separated positionals or `--targets scope.txt`
   and writes per-target `out-1.json`, `out-2.json`, … files.
 - Single-target runs behave exactly as before.
+
+## Autonomous hacker mode (human-in-the-loop)
+
+LabScope runs the whole kill chain itself — **recon → attack surface → exploitation →
+credential strikes → penetration verdict** — while a human stays in the loop for exactly
+two decisions: the **mode** and the **tools**.
+
+- **UI (Scan view → Autonomous hacker card):** pick `Focused` / `Aggressive` / `Full`, toggle
+  the tool chips (Recon, Web attacks, API attacks, Brute force, SecretHunter, Cloud, Advanced
+  attacks, RE, LLM advisor), press **Run autonomous hack**. One Max-style confirmation, then
+  the run is autonomous.
+- **CLI:** `--autohack` (full) · `--autohack-aggressive` · `--autohack-focused` — requires
+  `--authorised` (the human-in-the-loop gate). `--no-attacks` disables the advanced suite;
+  every tool keeps its `--no-*` toggle.
+- **Modes:** Focused (effort 2.2, passive-leaning) · Aggressive (2.6, active probes + AI attack
+  planner + full hacker stage) · Full (3.0 = Max).
+- Mutating/brute phases stay gated on an authorised run; the basic-auth strike is the loudest
+  tool and never runs unauthorised. An autonomous run's report header carries the kill-chain
+  line so it is self-describing.
 
 ## Effort levels
 

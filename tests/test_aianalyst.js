@@ -15,7 +15,7 @@ module.exports = async function run() {
   ]);
   check("clean: no chains", clean.chains.length === 0);
   check("clean: low risk", clean.risk === 0 && clean.grade === "Low");
-  check("clean: honest summary line", /no assemblable attack chain/i.test(clean.lines.join(" ")));
+  check("clean: SOLID verdict", /VERDICT: SOLID/i.test(clean.lines.join(" ")));
   check("clean: has a next action", clean.nextActions.length >= 1);
 
   // --- credential + login -> replay chain ---
@@ -30,6 +30,11 @@ module.exports = async function run() {
   check("creds: next actions mention rotation", creds.nextActions.some((a) => /rotate/i.test(a)));
   check("creds: chain has steps + remediation", creds.chains[0].steps.length >= 2 && creds.chains[0].remediation.length > 10);
   check("creds: summary lines present", creds.lines.length >= 2 && /attack chain/.test(creds.lines.join(" ")));
+  check("creds: PENETRABLE verdict", /VERDICT: PENETRABLE/.test(creds.lines.join(" ")));
+  const weak = analyse([{ sev: "WARN", section: "HTTP", title: "Missing header", detail: "csp" }]);
+  check("warn-only: WEAK verdict", /VERDICT: WEAK/.test(weak.lines.join(" ")));
+  const crit = analyse([{ sev: "FAIL", section: "Web exploitation", title: "Odd finding", detail: "no rule matched" }]);
+  check("fail-no-chain: CRITICAL verdict", /VERDICT: CRITICAL/.test(crit.lines.join(" ")));
 
   // --- SQLi + database -> datastore chain ---
   const db = analyse([

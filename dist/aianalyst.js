@@ -209,14 +209,21 @@ function analyse(findings) {
         nextActions.push("FAILs exist but no chain rule matched — review them manually and re-run with the report import.");
     const lines = [];
     if (chains.length) {
-        lines.push(`Offensive analysis assembled ${chains.length} attack chain${chains.length === 1 ? "" : "s"} (${chains.map((c) => c.name.toLowerCase()).slice(0, 3).join(", ")}${chains.length > 3 ? `, +${chains.length - 3} more` : ""}).`);
+        lines.push(`VERDICT: PENETRABLE — ${chains.length} attack chain${chains.length === 1 ? "" : "s"} assembled (${chains.map((c) => c.name.toLowerCase()).slice(0, 3).join(", ")}${chains.length > 3 ? `, +${chains.length - 3} more` : ""}).`);
         const top = chains[0];
-        lines.push(`Highest-confidence next step: ${top.steps[0].charAt(0).toLowerCase() + top.steps[0].slice(1)}`);
+        lines.push(`Entry move: ${top.steps[0].charAt(0).toLowerCase() + top.steps[0].slice(1)}`);
+        lines.push(`Payoff if it lands: ${top.impact}`);
+    }
+    else if (fails > 0) {
+        lines.push(`VERDICT: CRITICAL weaknesses present (${fails} exploitable finding${fails === 1 ? "" : "s"}) but no chain auto-assembled — manual exploitation is likely feasible.`);
+    }
+    else if (warns > 0) {
+        lines.push(`VERDICT: WEAK — nothing directly penetrable yet, but ${warns} chained weakness${warns === 1 ? "" : "es"} give an attacker a path to work.`);
     }
     else {
-        lines.push("Offensive analysis found no assemblable attack chain from this run's findings.");
+        lines.push("VERDICT: SOLID — nothing penetrable from this run; the target resisted every probe.");
     }
     if (nextActions.length)
-        lines.push(`Smart next action: ${nextActions[0].charAt(0).toLowerCase() + nextActions[0].slice(1)}`);
+        lines.push(`Next move (attacker): ${nextActions[0].charAt(0).toLowerCase() + nextActions[0].slice(1)}`);
     return { risk, grade, chains, nextActions, lines };
 }

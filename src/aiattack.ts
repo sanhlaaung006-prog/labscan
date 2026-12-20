@@ -352,5 +352,5 @@ export async function runAiAttack(
   if (plan.length > exec.length) {
     r.info(sec, `${plan.length - exec.length} strike(s) deferred by effort cap`, "raise the effort bar to run the full multi-attack plan");
   }
-  r.info(sec, "AI multi-attack summary", `confirmed ${confirmed} · partial ${partial} · resisted ${resisted} · manual notes ${notes} — confirmed = exploitable now, fix first`);
+  r.info(sec, "AI multi-attack summary", `confirmed ${confirmed} · partial ${partial} · resisted ${resisted} · manual notes ${notes} — confirmed = penetrable now — strike these first`);
 }
