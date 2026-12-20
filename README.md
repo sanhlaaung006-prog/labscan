@@ -6,6 +6,14 @@ colour-coded report: DNS records, WHOIS, open ports + banners, HTTP security
 headers, cookies, TLS certificate audit — and at effort 3, gated brute-force
 phases (subdomains, paths, lab login credentials).
 
+> ⚠️ **Authorized research use only.** Scan only systems you own or have explicit written permission to test.
+
+## Statement
+
+LabScope is built on a simple principle: powerful security research tooling must be **authorization-first, evidence-grounded, and honest about its limits**. Every capability — from the 13 WSTG/NIST-mapped tools to the autonomous AI kill chain — is designed for lab-authorized testing, defensive research, and education. The AI analyst grounds every claim in real findings and reports "no evidence" when it has none; mutating probes stay gated behind explicit authorization; the report layer traces evidence end to end. The goal is a single workbench that takes a security researcher from first contact to a defensible report — fast, tested, and without fabricated noise.
+
+## Zero-dependency core
+
 Zero runtime dependencies — Node.js built-ins only (DNS, TCP, TLS, fetch).
 Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
 
