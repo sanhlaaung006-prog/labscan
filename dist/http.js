@@ -6,6 +6,7 @@ exports.httpAudit = httpAudit;
 exports.tlsAudit = tlsAudit;
 exports.exposureProbes = exposureProbes;
 exports.smartProbes = smartProbes;
+exports.activeWebProbes = activeWebProbes;
 const net_1 = require("./net");
 const UA = "LabScope/1.0 (+authorised lab scanner)";
 async function fetchT(url, init = {}, ms = 10000) {
@@ -407,4 +408,51 @@ async function smartProbes(r, baseUrl) {
         return null;
     }, "GraphQL endpoint responded; check introspection is disabled in production");
     r.info(S, "Smart follow-up probes done", "only content-verified hits are listed above");
+}
+// ---------------- active web probes (Max + authorised, opt-in) ----------------
+/**
+ * Low-impact active detection probes (GET only):
+ * 1) SQL error-based check — a quote probe vs baseline.
+ * 2) Reflection check — a harmless marker must be encoded, not verbatim.
+ * 3) Open-redirect check — a ?next= parameter must not bounce off-site.
+ */
+async function activeWebProbes(r, baseUrl) {
+    const S = "Active probes";
+    const b = baseUrl.replace(/\/+$/, "");
+    const sqlErr = /(SQL syntax|mysql_fetch|you have an error in your SQL|PostgreSQL.*ERROR|ORA-\d{5}|unterminated quoted string|syntax error at or near)/i;
+    const baseline = await fetchBody(b + "/?id=1");
+    const inj = await fetchBody(b + "/?id=1%27");
+    if (inj && sqlErr.test(inj.text) && !(baseline && sqlErr.test(baseline.text))) {
+        const m = inj.text.match(sqlErr);
+        const at = m ? Math.max(0, inj.text.toLowerCase().indexOf(m[0].toLowerCase()) - 10) : 0;
+        r.fail(S, "Possible SQL injection (error-based)", `quote probe triggered a database error: "${trim(inj.text.replace(/\s+/g, " ").slice(at, at + 110), 110)}"`);
+    }
+    else {
+        r.info(S, "SQL error probe negative", "quote probe produced no database error");
+    }
+    const marker = "labscanprobe<7x9>";
+    const refl = await fetchBody(b + "/?q=" + encodeURIComponent(marker));
+    if (refl && refl.text.includes(marker)) {
+        r.warn(S, "Probe value reflected unencoded", "response contains the marker verbatim — verify output encoding (possible XSS surface)");
+    }
+    else {
+        r.info(S, "Reflection probe negative", "marker was not reflected verbatim");
+    }
+    try {
+        const res = await fetchT(b + "/?next=https://example.com", { redirect: "manual" });
+        const loc = res.headers.get("location") ?? "";
+        try {
+            await res.body?.cancel();
+        }
+        catch { /* ignore */ }
+        if (loc === "https://example.com" || loc === "https://example.com/") {
+            r.warn(S, "Open redirect honoured", "?next= parameter redirected to an external URL");
+        }
+        else {
+            r.info(S, "Open redirect probe negative", loc ? `location: ${trim(loc, 80)}` : "no redirect");
+        }
+    }
+    catch {
+        r.info(S, "Open redirect probe negative", "request failed");
+    }
 }

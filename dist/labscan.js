@@ -38,6 +38,8 @@ function usage() {
         "  --no-deep             skip methods + fingerprint probes (or config)",
         "  --no-exposure         skip verified exposure probes (or config)",
         "  --no-smart-probes     skip smart follow-up probes (or config)",
+        "  --active-probes       enable active attack probes at Max (FTP anon, unauth",
+        "                        Redis/Elasticsearch, SQL-error/reflection/redirect) [off]",
         "  CONFIG                labscan.config.json in the working directory (or",
         "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
         "  -h, --help            this help",
@@ -56,7 +58,7 @@ function parseArgs(argv) {
         userField: cfg.labLoginUserField, passField: cfg.labLoginPassField, timeoutMs: cfg.timeoutMs,
         subdomains: cfg.subdomains, paths: cfg.paths,
         whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
-        exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes,
+        exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes,
         ui: false, uiPort: 8790,
     };
     for (let i = 0; i < argv.length; i++) {
@@ -144,6 +146,12 @@ function parseArgs(argv) {
             case "--smart-probes":
                 a.smartProbes = true;
                 break;
+            case "--active-probes":
+                a.activeProbes = true;
+                break;
+            case "--no-active-probes":
+                a.activeProbes = false;
+                break;
             case "--ui":
                 a.ui = true;
                 break;
@@ -210,6 +218,7 @@ async function main() {
         deepHttp: args.deepHttp,
         exposureProbes: args.exposureProbes,
         smartProbes: args.smartProbes,
+        activeProbes: args.activeProbes,
     };
     const t0 = Date.now();
     const r = new report_1.Report();

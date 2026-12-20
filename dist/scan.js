@@ -39,6 +39,7 @@ exports.runScan = runScan;
 const netx = __importStar(require("./net"));
 const httpx = __importStar(require("./http"));
 const brute = __importStar(require("./brute"));
+const operator_1 = require("./operator");
 const wordlists_1 = require("./wordlists");
 function parseTarget(raw) {
     let scheme = null;
@@ -199,6 +200,8 @@ function buildSummary(r, t, f) {
         s.push(`Login check: weak credentials work (${f.loginFound}). Change them now.`);
     else if (f.loginTried > 0)
         s.push(`Login check: default credentials did not work (${f.loginTried} tried).`);
+    if (f.operatorActions > 0)
+        s.push(`Smart operator applied ${f.operatorActions} targeted decision(s) during this scan.`);
     // Smart analysis: priority fix + risk indication from finding severity.
     const counts = r.counts();
     const failCount = r.findings.filter((x) => x.sev === "FAIL").length;
@@ -226,7 +229,7 @@ async function runScan(opts, r, step) {
         ips: [], cname: null, geoSentence: null, checkedPorts: 0, openPorts: [],
         httpFinalUrl: null, httpStatus: 0, subsFound: null, subsTried: 0, wildcard: false,
         pathInteresting: 0, pathTried: 0, loginFound: null, loginTried: 0,
-        subFollowChecked: 0, loginFormUrl: null,
+        subFollowChecked: 0, loginFormUrl: null, discoveredLogin: null, operatorActions: 0,
     };
     // ---- 1. DNS ----
     step("DNS records");
@@ -251,6 +254,24 @@ async function runScan(opts, r, step) {
         if (dnsInfo.cname.length) {
             facts.cname = dnsInfo.cname.join(", ");
             r.info(DNS, "CNAME", facts.cname);
+            const TAKEOVER_SUFFIXES = [".github.io", ".herokuapp.com", ".azurewebsites.net", ".readthedocs.io", ".gitlab.io", ".surge.sh", ".pantheonsite.io"];
+            for (const cn of dnsInfo.cname) {
+                const cnHost = cn.replace(/\.$/, "").toLowerCase();
+                if (!TAKEOVER_SUFFIXES.some((suf) => cnHost.endsWith(suf)))
+                    continue;
+                let resolves = false;
+                try {
+                    const t = await netx.resolveAll(cnHost);
+                    resolves = t.a.length > 0 || t.aaaa.length > 0;
+                }
+                catch {
+                    resolves = false;
+                }
+                if (!resolves) {
+                    r.fail(DNS, `Possible subdomain takeover: ${target.host}`, `CNAME ${cnHost} does not resolve — the claimed service may be unclaimed (dangling CNAME)`);
+                }
+                break;
+            }
         }
         if (!dnsInfo.a.length && !dnsInfo.aaaa.length)
             r.fail(DNS, "No A/AAAA records", "domain may not resolve publicly");
@@ -349,16 +370,36 @@ async function runScan(opts, r, step) {
             facts.httpFinalUrl = out.finalUrl;
             facts.httpStatus = out.status;
         }
-        if (opts.effort >= 2 && out) {
+        // Smart operator decides follow-ups from live findings before they run.
+        const op = await (0, operator_1.runOperator)(r, step, {
+            effort: opts.effort,
+            isIp: !!target.isIp,
+            baseUrl: out ? baseUrl : null,
+            openPorts: facts.openPorts,
+            smartProbesEnabled: opts.smartProbes !== false,
+        });
+        facts.discoveredLogin = op.discoveredLogin;
+        if (op.discoveredLogin)
+            facts.loginFormUrl = op.discoveredLogin.url;
+        facts.operatorActions = op.actions;
+        if (out && (opts.exposureProbes !== false || opts.smartProbes !== false)) {
             step("exposure + smart follow-up probes");
-            if (opts.exposureProbes !== false)
+            if (opts.effort >= 2 && opts.exposureProbes !== false)
                 await httpx.exposureProbes(r, baseUrl);
-            if (opts.smartProbes !== false)
+            if (opts.smartProbes !== false && (opts.effort >= 2 || op.forceSmart))
                 await httpx.smartProbes(r, baseUrl);
         }
     }
     else {
         r.info("HTTP", "No HTTP/HTTPS service found", `neither 80 nor 443 open on ${ip}`);
+        const op = await (0, operator_1.runOperator)(r, step, {
+            effort: opts.effort,
+            isIp: !!target.isIp,
+            baseUrl: null,
+            openPorts: facts.openPorts,
+            smartProbesEnabled: opts.smartProbes !== false,
+        });
+        facts.operatorActions = op.actions;
     }
     // ---- 5. Brute-force phases (MAX effort, authorised only) ----
     if (opts.effort >= 3) {
@@ -417,12 +458,50 @@ async function runScan(opts, r, step) {
                 }
                 r.info("Brute force", "Path brute done", `${paths.hits.length} interesting of ${paths.tried} tried (${paths.suppressed} soft-404 suppressed)`);
             }
+            if (opts.activeProbes) {
+                if (baseUrl) {
+                    step("active attack probes (authorised Max)");
+                    await httpx.activeWebProbes(r, baseUrl);
+                }
+                const openSet = new Set(facts.openPorts.map((o) => o.port));
+                if (openSet.has(21)) {
+                    step("active probe: FTP anonymous login");
+                    const ftp = await brute.checkFtpAnonymous(ip, 21);
+                    if (ftp.found)
+                        r.fail("Active probes", "FTP anonymous login accepted", ftp.detail);
+                    else
+                        r.info("Active probes", "FTP anonymous login refused", ftp.detail);
+                }
+                if (openSet.has(6379)) {
+                    step("active probe: Redis unauthenticated check");
+                    const rd = await brute.checkRedisNoAuth(ip, 6379);
+                    if (rd.found)
+                        r.fail("Active probes", "Redis accepts commands without auth", rd.detail);
+                    else
+                        r.info("Active probes", "Redis auth check", rd.detail);
+                }
+                if (openSet.has(9200)) {
+                    step("active probe: Elasticsearch unauthenticated check");
+                    const es = await brute.checkElasticNoAuth(ip, 9200);
+                    if (es.found)
+                        r.fail("Active probes", "Elasticsearch HTTP API open without auth", es.detail);
+                    else
+                        r.info("Active probes", "Elasticsearch auth check", es.detail);
+                }
+            }
             if (opts.bruteLogin) {
                 step("login brute force: discovering login form");
                 let loginUrl = opts.loginUrl ?? null;
                 let userField = opts.userField;
                 let passField = opts.passField;
-                if (baseUrl) {
+                if (facts.discoveredLogin) {
+                    loginUrl = facts.discoveredLogin.url;
+                    userField = facts.discoveredLogin.userField;
+                    passField = facts.discoveredLogin.passField;
+                    facts.loginFormUrl = loginUrl;
+                    r.info("Brute force", "Login form found (operator-mapped)", `${loginUrl} (fields ${userField} / ${passField})`);
+                }
+                else if (baseUrl) {
                     const discovered = await brute.discoverLoginForm(baseUrl, loginUrl, wordlists_1.LOGIN_PATHS);
                     if (discovered) {
                         loginUrl = discovered.url;

@@ -26,6 +26,7 @@ export interface LabConfig {
   deepHttp: boolean; // tool toggle: methods + fingerprint probes (Medium+)
   exposureProbes: boolean; // tool toggle: verified exposure probes (Medium+)
   smartProbes: boolean; // tool toggle: smart follow-up probes (Medium+)
+  activeProbes: boolean; // tool toggle: active attack probes (Max+authorised, opt-in)
   maxConfirmed: boolean; // UI: one-time Max authorised confirmation has been shown/done
   resultView: ResultView; // UI: how results are shown first
 }
@@ -48,6 +49,7 @@ export const DEFAULT_CONFIG: LabConfig = {
   deepHttp: true,
   exposureProbes: true,
   smartProbes: true,
+  activeProbes: false,
   maxConfirmed: false,
   resultView: "both",
 };
@@ -84,7 +86,7 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
-  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "maxConfirmed"] as const) {
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "maxConfirmed"] as const) {
     if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   }
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {

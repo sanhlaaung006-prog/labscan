@@ -27,6 +27,7 @@ interface Args {
   deepHttp: boolean;
   exposureProbes: boolean;
   smartProbes: boolean;
+  activeProbes: boolean;
   ui: boolean;
   uiPort: number;
 }
@@ -60,6 +61,8 @@ function usage(): string {
     "  --no-deep             skip methods + fingerprint probes (or config)",
     "  --no-exposure         skip verified exposure probes (or config)",
     "  --no-smart-probes     skip smart follow-up probes (or config)",
+    "  --active-probes       enable active attack probes at Max (FTP anon, unauth",
+    "                        Redis/Elasticsearch, SQL-error/reflection/redirect) [off]",
     "  CONFIG                labscan.config.json in the working directory (or",
     "                        $LABSCAN_CONFIG) sets defaults; UI Settings edits it.",
     "  -h, --help            this help",
@@ -79,7 +82,7 @@ function parseArgs(argv: string[]): Args {
     userField: cfg.labLoginUserField, passField: cfg.labLoginPassField, timeoutMs: cfg.timeoutMs,
     subdomains: cfg.subdomains, paths: cfg.paths,
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
-    exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes,
+    exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes,
     ui: false, uiPort: 8790,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -112,6 +115,8 @@ function parseArgs(argv: string[]): Args {
       case "--exposure": a.exposureProbes = true; break;
       case "--no-smart-probes": a.smartProbes = false; break;
       case "--smart-probes": a.smartProbes = true; break;
+      case "--active-probes": a.activeProbes = true; break;
+      case "--no-active-probes": a.activeProbes = false; break;
       case "--ui": a.ui = true; break;
       default:
         if (arg.startsWith("--ui=")) {
@@ -175,6 +180,7 @@ async function main(): Promise<void> {
     deepHttp: args.deepHttp,
     exposureProbes: args.exposureProbes,
     smartProbes: args.smartProbes,
+    activeProbes: args.activeProbes,
   };
 
   const t0 = Date.now();

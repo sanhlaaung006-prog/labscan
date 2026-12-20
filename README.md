@@ -207,3 +207,24 @@ credentials.
   and a “Fix first” priority list derived from finding severities, computed
   on-device (no external AI service). The same priority/risk lines are
   included server-side in the plain-words summary and exported reports.
+
+## Smooth effort bar, tool guides, Smart operator & active probes
+
+- **Effort bar** is now a continuous slider with a blurred accent glow:
+  the colour morphs smoothly Lite (teal) → Medium (dynamic primary) →
+  Max (red), the thumb snaps with an eased animation on release, tick
+  labels are tappable, and the description blurs/crossfades on switch.
+- **Tools card** shows only icon + name + switch per tool. The ⓘ button
+  on each row opens a guide dialog explaining what that tool does.
+- **Smart operator** (`src/operator.ts`): after initial recon it reads the
+  live findings and decides the next moves like a senior operator —
+  WordPress detected forces the WP follow-up chain even at Lite; exposed
+  database/cleartext ports are escalated and prioritised; weak TLS is
+  flagged "fix first"; at Medium+ it maps the login surface (recon only)
+  and the Max lab-login phase reuses that exact form. Every decision is
+  logged in the "Smart operator" report section.
+- **Active attack probes** (opt-in toggle, default off; Max + authorised
+  only): FTP anonymous-login check, unauthenticated Redis (`PING`) and
+  Elasticsearch checks, SQL-error / reflection / open-redirect web probes,
+  plus dangling-CNAME subdomain-takeover detection at any effort.
+  CLI: `--active-probes` / `--no-active-probes`.

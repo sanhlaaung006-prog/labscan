@@ -1,4 +1,5 @@
 import { promises as dns } from "node:dns";
+import net from "node:net";
 
 export async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length);
@@ -245,7 +246,7 @@ export async function verifyPaths(base: string, hits: PathHit[], cap = 25): Prom
     if (h.status !== 200) return { ...h, note: "" };
     const page = await fetchTextCapped(base.replace(/\/+$/, "") + h.path, 6000, 65536);
     if (!page) return { ...h, note: "" };
-    const m = page.text.match(/(password|passwd|api[_-]?key|secret|access[_-]?key|private key|BEGIN [A-Z ]*PRIVATE KEY|connection string|stack trace|Traceback \(most recent call last\)|debug mode)/i);
+    const m = page.text.match(/(password|passwd|api[_-]?key|secret|access[_-]?key|private key|BEGIN [A-Z ]*PRIVATE KEY|connection string|stack trace|Traceback \(most recent call last\)|debug mode|Index of \/|parent directory)/i);
     const note = m ? `content looks sensitive (matched "${m[1]}", ${page.contentType || "unknown type"})` : "";
     return { ...h, note };
   });
@@ -270,3 +271,77 @@ export async function followUpSubdomains(hosts: string[], cap = 20): Promise<Sub
   });
   return results.filter((r): r is SubFollow => r !== null);
 }
+
+// ---------------- active service checks (Max + authorised, opt-in) ----------------
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((res2) => setTimeout(res2, ms));
+}
+
+async function tcpTalk(host: string, port: number, writes: { delay: number; data: string }[]): Promise<string> {
+  return new Promise((resolve) => {
+    let buf = "";
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try { sock.destroy(); } catch { /* ignore */ }
+      resolve(buf);
+    };
+    const sock = net.createConnection({ host, port });
+    sock.setTimeout(6000, finish);
+    sock.on("error", finish);
+    sock.on("close", finish);
+    sock.on("data", (d) => { buf += d.toString(); if (buf.length > 8192) buf = buf.slice(0, 8192); });
+    (async () => {
+      for (const w of writes) {
+        await sleep(w.delay);
+        if (done) return;
+        try { sock.write(w.data); } catch { finish(); return; }
+      }
+      // brief settle window for the final reply
+      await sleep(700);
+      finish();
+    })().catch(finish);
+  });
+}
+
+/** FTP anonymous-login probe: benign, standard authorised-audit check. */
+export async function checkFtpAnonymous(host: string, port = 21): Promise<{ found: boolean; detail: string }> {
+  const buf = await tcpTalk(host, port, [
+    { delay: 500, data: "USER anonymous\r\n" },
+    { delay: 600, data: "PASS lab@lab.local\r\n" },
+  ]);
+  if (/^230/m.test(buf)) return { found: true, detail: "server accepted anonymous login (230)" };
+  if (/530|500|421/.test(buf)) return { found: false, detail: "anonymous login refused" };
+  return { found: false, detail: buf ? `unexpected reply: ${buf.replace(/\s+/g, " ").slice(0, 80)}` : "no FTP dialogue (port closed/filed)" };
+}
+
+/** Redis unauthenticated check: PING answered without AUTH. */
+export async function checkRedisNoAuth(host: string, port = 6379): Promise<{ found: boolean; detail: string }> {
+  const buf = await tcpTalk(host, port, [{ delay: 300, data: "PING\r\n" }]);
+  if (/\+PONG/.test(buf)) return { found: true, detail: "PING answered +PONG without authentication" };
+  if (/NOAUTH|ERR .*auth/i.test(buf)) return { found: false, detail: "server requires authentication (NOAUTH)" };
+  return { found: false, detail: buf ? `unexpected reply: ${buf.replace(/\s+/g, " ").slice(0, 80)}` : "no reply to PING" };
+}
+
+/** Elasticsearch unauthenticated HTTP check. */
+export async function checkElasticNoAuth(host: string, port = 9200): Promise<{ found: boolean; detail: string }> {
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 5000);
+    let res: Response;
+    try {
+      res = await fetch(`http://${host}:${port}/`, { headers: { "user-agent": UA }, signal: ctl.signal });
+    } finally { clearTimeout(t); }
+    const text = await res.text().catch(() => "");
+    if (res.status === 200 && /"cluster_name"|"tagline"\s*:\s*"You Know, for Search"/i.test(text)) {
+      return { found: true, detail: "cluster info readable without credentials (HTTP 200)" };
+    }
+    if (res.status === 401 || res.status === 403) return { found: false, detail: `authentication required (HTTP ${res.status})` };
+    return { found: false, detail: `HTTP ${res.status}` };
+  } catch (e) {
+    return { found: false, detail: `no HTTP response (${String((e as Error)?.message ?? e).slice(0, 60)})` };
+  }
+}
+
