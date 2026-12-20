@@ -98,7 +98,7 @@ const HTML = `<!doctype html>
     --shadow:0 1px 2px rgba(0,0,0,.45),0 4px 12px rgba(0,0,0,.35);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html{scroll-behavior:smooth}
+  html{scroll-behavior:auto}
   body{margin:0;font-family:Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;
     background:var(--surface);color:var(--on-surface);transition:background .25s,color .25s}
   button{font-family:inherit;touch-action:manipulation}
@@ -122,7 +122,23 @@ const HTML = `<!doctype html>
   .page-sub{font-size:14px;color:var(--on-surface-variant);margin:2px 2px 8px;line-height:1.45;max-height:64px;overflow:hidden;transition:opacity .18s ease,max-height .18s ease,margin .18s ease}
   .appbar.compact #pageTitle{font-weight:550}
   .appbar.compact .page-sub{opacity:0;max-height:0;margin-top:0;margin-bottom:0}
+  /* Header collapse toggle: branding + titles + switch fold into one slim row.
+     grid-rows 0fr/1fr = smooth, layout-cheap animation (no blur, no height guessing). */
+  .ac-zone{display:grid;grid-template-rows:1fr;transition:grid-template-rows .22s ease-out}
+  .appbar.collapsed .ac-zone{grid-template-rows:0fr}
+  .ac-inner{overflow:hidden;min-height:0}
+  .logo{transition:width .18s ease,height .18s ease,border-radius .18s ease}
+  .appbar.collapsed .logo{width:32px;height:32px;border-radius:11px}
+  .appbar.collapsed .logo .ic{width:22px;height:22px}
+  .appbar.collapsed .verchip{display:none}
+  .hdr-toggle{margin-left:6px}
+  .hdr-toggle .ic{transition:transform .18s ease}
+  .hdr-toggle.flipped .ic{transform:rotate(180deg)}
+  #actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  #actions .chip-btn{padding:9px 14px;font-size:13px}
 
+  /* skip offscreen paint in long static views — keeps scrolling lag-free */
+  #view-settings .card,#view-apk .card{content-visibility:auto;contain-intrinsic-size:auto 320px}
   main{max-width:880px;margin:0 auto;padding:6px 16px 128px}
   .lbl{font-size:14px;font-weight:600;margin:20px 2px 8px}
   .support{font-size:13px;color:var(--on-surface-variant);margin:8px 2px 0;line-height:1.45}
@@ -304,7 +320,7 @@ const HTML = `<!doctype html>
 
   /* Bottom navigation bar */
   .bottomnav{position:fixed;left:0;right:0;bottom:0;z-index:40;padding:8px 14px calc(10px + env(safe-area-inset-bottom));
-    background:color-mix(in srgb,var(--surface-container) 94%,transparent);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+    background:var(--surface-container)}
   .navinner{max-width:880px;margin:0 auto;display:flex;gap:6px}
   .navinner button{flex:1;max-width:320px;margin:0 auto;background:none;border:none;cursor:pointer;padding:2px 0 0;
     display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--on-surface-variant);
@@ -370,15 +386,20 @@ const HTML = `<!doctype html>
     <div class="logo">${svg("radar", "ic lg")}</div>
     <div class="app-name">LabScope</div>
     <span class="verchip">Material You · Android 15</span>
+    <button type="button" class="iconbtn hdr-toggle flipped" id="hdrToggle" aria-label="Collapse header" aria-expanded="true">${svg("expand_more", "ic sm")}</button>
   </div>
-  <div class="slide-switch" id="viewSwitch" role="tablist" aria-label="Main view">
-    <span class="slide-thumb"></span>
-    <button type="button" class="slide-btn ripple sel" data-view="scan" role="tab" aria-selected="true">${svg("radar", "ic sm")}<span>Scan</span></button>
-    <button type="button" class="slide-btn ripple" data-view="apk" role="tab" aria-selected="false">${svg("bug_report", "ic sm")}<span>APK Builder</span></button>
-  </div>
-  <div class="page-title-wrap">
-    <h1 id="pageTitle">Scan a target</h1>
-    <p class="page-sub" id="pageSub">Paste a website URL, domain or IP. Only scan systems you own or have permission to test.</p>
+  <div class="ac-zone" id="hdrZone">
+    <div class="ac-inner">
+      <div class="slide-switch" id="viewSwitch" role="tablist" aria-label="Main view">
+        <span class="slide-thumb"></span>
+        <button type="button" class="slide-btn ripple sel" data-view="scan" role="tab" aria-selected="true">${svg("radar", "ic sm")}<span>Scan</span></button>
+        <button type="button" class="slide-btn ripple" data-view="apk" role="tab" aria-selected="false">${svg("bug_report", "ic sm")}<span>APK Builder</span></button>
+      </div>
+      <div class="page-title-wrap">
+        <h1 id="pageTitle">Scan a target</h1>
+        <p class="page-sub" id="pageSub">Paste a website URL, domain or IP. Only scan systems you own or have permission to test.</p>
+      </div>
+    </div>
   </div>
 </header>
 
@@ -411,13 +432,13 @@ const HTML = `<!doctype html>
     </div>
     <div class="card" id="attackPanel">
       <h2><span class="hic">${svg("upload")}</span> Report import</h2>
-      <p class="desc">Import a previous vulnerability report to target its findings directly — LabScope strikes them first against an authorised target. Skip the import for a normal scan.</p>
+      <p class="desc">Import a past report — its findings get struck first on authorised targets.</p>
       <div style="display:flex;gap:9px;flex-wrap:wrap;margin-top:10px">
         <label class="chip-btn ripple" for="attackFile" style="cursor:pointer">${svg("upload", "ic sm")} Import report file</label>
         <input type="file" id="attackFile" accept=".json,.md,.txt,.log,application/json,text/markdown,text/plain" style="display:none">
         <button type="button" class="chip-btn ripple" id="attackClearBtn" hidden>Clear import</button>
       </div>
-      <div class="cfg-status" id="attackStatus">No report imported — the scan runs against the target as-is.</div>
+      <div class="cfg-status" id="attackStatus">No report imported.</div>
     </div>
 
     <div class="lbl">Target</div>
@@ -445,8 +466,8 @@ const HTML = `<!doctype html>
 
     <button type="button" class="scanbtn ripple" id="scanBtn">${svg("radar")}<span id="scanBtnTxt">Scan target</span></button>
 
-    <div class="card">
-      <h2><span class="hic">${svg("tune")}</span> Tools</h2>
+    <div class="card" id="toolsCard">
+      <h2><span class="hic">${svg("tune")}</span> Tools<span class="valchip" id="toolsCount"></span></h2>
       <div class="toolgrid">
       <div class="row first">
         <span class="ric">${svg("language")}</span>
@@ -527,9 +548,9 @@ const HTML = `<!doctype html>
     </div>
 
     <div id="actions">
-      <button type="button" class="chip-btn ripple" id="copyBtn">${svg("content_copy", "ic sm")} Copy report</button>
-      <button type="button" class="chip-btn ripple" id="mdBtn">${svg("download", "ic sm")} Download .md</button>
-      <button type="button" class="chip-btn ripple" id="jsonBtn">${svg("download", "ic sm")} Download .json</button>
+      <button type="button" class="chip-btn ripple" id="copyBtn">${svg("content_copy", "ic sm")} Copy</button>
+      <button type="button" class="chip-btn ripple" id="mdBtn">${svg("download", "ic sm")} .md</button>
+      <button type="button" class="chip-btn ripple" id="jsonBtn">${svg("download", "ic sm")} .json</button>
     </div>
 
     <div id="results">
@@ -1701,7 +1722,7 @@ $("attackFile").addEventListener("change", function(){
     attackImport = { name: file.name, target: parsed.target, findings: parsed.findings };
     if (parsed.target && !$("target").value) { $("target").value = parsed.target; $("clearBtn").style.display = ""; }
     var fails = parsed.findings.filter(function(f){ return f.severity === "FAIL" || f.severity === "CRITICAL"; }).length;
-    $("attackStatus").textContent = "Imported " + file.name + " — " + parsed.findings.length + " findings (" + fails + " fail). They will be targeted first.";
+    $("attackStatus").textContent = "Imported " + file.name + " — " + parsed.findings.length + " findings, " + fails + " fail. Targeted first.";
     $("attackClearBtn").hidden = false;
     snack("Report imported: " + parsed.findings.length + " findings.");
   };
@@ -1711,7 +1732,7 @@ $("attackFile").addEventListener("change", function(){
 });
 $("attackClearBtn").addEventListener("click", function(){
   attackImport = null;
-  $("attackStatus").textContent = "No report imported — advanced methods will run against the target as-is.";
+  $("attackStatus").textContent = "No report imported.";
   this.hidden = true;
 });
 
@@ -1801,14 +1822,15 @@ function setView(name){
     b.classList.toggle("sel", on);
     b.setAttribute("aria-selected", on ? "true" : "false");
   });
-  var sw = $("viewSwitch"); if (sw) sw.classList.toggle("apk", apk);
+  var sw = $("viewSwitch");
+  if (sw) { sw.classList.toggle("apk", apk); sw.style.display = (scan || apk) ? "" : "none"; }
   $("pageTitle").textContent = scan ? "Scan a target" : apk ? "APK Builder" : "Settings";
   $("pageSub").textContent = scan
     ? "Paste a website URL, domain or IP. Only scan systems you own or have permission to test."
     : apk
     ? "Build web2apk / zip2apk artifacts and inject inert lab payloads — authorised lab use only."
     : "Appearance, scan defaults and the config file — saved on this device.";
-  window.scrollTo({ top:0, behavior:"smooth" });
+  window.scrollTo(0, 0);
 }
 document.querySelectorAll("#viewSwitch .slide-btn").forEach(function(b){
   b.addEventListener("click", function(){ setView(b.getAttribute("data-view")); });
@@ -1822,6 +1844,29 @@ paintSeg("hackModeSeg", "off");
 document.querySelectorAll("#hackTools .chip-btn").forEach(function(b){
   b.addEventListener("click", function(){ b.classList.toggle("sel"); });
 });
+
+/* header collapse — branding + titles + switch fold into one slim row (choice is remembered) */
+var hdrBar = $("appbar"), hdrBtn = $("hdrToggle");
+function setHdrCompact(compact){
+  hdrBar.classList.toggle("collapsed", !!compact);
+  hdrBtn.classList.toggle("flipped", !compact);
+  hdrBtn.setAttribute("aria-expanded", compact ? "false" : "true");
+  hdrBtn.setAttribute("aria-label", compact ? "Expand header" : "Collapse header");
+  try { localStorage.setItem("labscope.hdrCompact", compact ? "1" : "0"); } catch (e) {}
+}
+hdrBtn.addEventListener("click", function(){ setHdrCompact(!hdrBar.classList.contains("collapsed")); });
+try { if (localStorage.getItem("labscope.hdrCompact") === "1") setHdrCompact(true); } catch (e) {}
+
+/* tools card — live enabled count shown in its compact header row */
+function updateToolsCount(){
+  var el = $("toolsCount"); if (!el) return;
+  var all = document.querySelectorAll("#toolsCard .toolgrid .switch").length;
+  var on = document.querySelectorAll("#toolsCard .toolgrid .switch.on").length;
+  el.textContent = on + "/" + all + " on";
+}
+var toolsCardEl = $("toolsCard");
+if (toolsCardEl) toolsCardEl.addEventListener("click", function(){ setTimeout(updateToolsCount, 0); });
+updateToolsCount();
 
 /* ---------- APK Builder (client) ---------- */
 var apkSourceKind = "url";
@@ -1963,7 +2008,7 @@ document.addEventListener("pointerdown", function(e){
 
 /* init */
 /* Settings cards start unopened — tap a header to expand/collapse; toggles inside still work as usual. */
-document.querySelectorAll("#view-settings .card").forEach(function(card){
+document.querySelectorAll("#view-settings .card, #toolsCard, #attackPanel").forEach(function(card){
   var head = card.querySelector("h2");
   if (!head) return;
   var body = document.createElement("div");

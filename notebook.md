@@ -1,0 +1,82 @@
+# LabScope — working notebook
+
+> **Rule (user-mandated):** after EVERY completed task, update this notebook: what changed,
+> what remains in context, and the current app structure/scaffold — so nothing gets forgotten.
+
+---
+
+## 2026-12-20 — Design pass: header collapse, compact cards, settings isolation (v16.1)
+
+### What changed (this task)
+1. **Header is now toggle-collapsible** (`#hdrToggle` in the app bar row): one tap folds
+   branding (logo, "Material You · Android 15" chip), the Scan/APK switch and the page
+   title/subtitle into **one slim row** (logo shrinks 44→32px). Animated via
+   `grid-template-rows 1fr↔0fr` (cheap, smooth — no height guessing). Choice persists in
+   `localStorage["labscope.hdrCompact"]`. Default = expanded (previous look preserved).
+2. **Lag fixes:** removed `backdrop-filter: blur(16px)` from the bottom nav (was repainting
+   every scroll frame on phones), `html{scroll-behavior:auto}` + instant `scrollTo(0,0)` on
+   view switch (no long smooth-scroll jank), `content-visibility:auto` on Settings/APK cards
+   (offscreen cards skip paint). Scroll→compact appbar handler was already rAF-throttled.
+3. **Tools card is compact/collapsible:** same tap-header pattern as Settings cards
+   (starts folded), plus a live `N/M on` count chip (`#toolsCount`) in the header row.
+4. **Report import/export shortened & compact:** import card copy cut to one line
+   ("Import a past report — its findings get struck first on authorised targets."),
+   status defaults to "No report imported."; export row chips are compact with short
+   labels (Copy / .md / .json). Both import + tools cards fold via the SAME generic
+   collapse script (selector now `#view-settings .card, #toolsCard, #attackPanel`).
+5. **Settings view isolates itself:** the Scan + APK Builder tabs (`#viewSwitch`) hide when
+   Settings is the active view; bottom nav (Scan / Settings) is the way back.
+
+### What remains in context
+- UI server: `node dist/labscan.js --ui` on **:8790** running this build (restart after every
+  build — node caches nothing here but the process serves the dist compiled at start).
+- Tests: **288/288** (`node tests/run.js`, auto-discovers `tests/test_*.js`).
+- User settings in `labscan.config.json` are the user's standing choices (hackerMode: true,
+  maxConfirmed: true, defaultEffort: 3, dark theme, seed #6750A4→ later #A33B3B, timeoutMs
+  from UI) — NEVER overwrite them programmatically.
+- Pending niceties (not requested, noted so they aren't forgotten): no in-UI indicator when
+  header is collapsed (chevron only); export row only shows post-scan (unchanged behaviour).
+
+---
+
+## App structure & scaffold (source of truth)
+
+```
+labscan/
+├── src/
+│   ├── labscan.ts      CLI entry (argparse, multi-target loop, --autohack*, --targets, exit codes)
+│   ├── ui.ts           Web UI: inline M3 HTML/CSS/JS template + HTTP server (/scan SSE, /config,
+│   │                   /apkbuild, /llm-probe, /proxy-test, /payloads, /download …). Views:
+│   │                   view-scan / view-apk / view-settings. Cards fold via .set-head/.set-body.
+│   ├── scan.ts         runScan pipeline: recon → HTTP/TLS → ports/UDP → secretHunter →
+│   │                   webexploit → apitest → cloudsec → attacks → brute → payloadLab → summary.
+│   │                   ScanOptions carries every tool toggle; autoHack maps mode→effort/flags.
+│   ├── targets.ts      parseTargets / expandCidr / targetLabel (multi-target scope, caps 64/64//24)
+│   ├── attacks.ts      Advanced suite: JWT forge, subdomain takeover, WAF evasion, basic-auth
+│   │                   strikes (CheckSpec engine, mutating=true for basic-auth → authorised only)
+│   ├── webexploit.ts / apitest.ts / cloudsec.ts / secretshunter.ts / jsanalyse.ts
+│   ├── recon (subdomain/paths/whois/udp), net.ts (netx), engine tests, report.ts (md/json,
+│   │   "Offensive verdict (attacker's view)" titles)
+│   ├── aianalyst.ts    verdict-first chains (VERDICT: PENETRABLE/CRITICAL/WEAK/SOLID)
+│   ├── aiattack.ts / researcher.ts (LLM pool + normalizeLlmMode) / hacker.ts (loginTry brute)
+│   ├── payloadlab.ts   10 payloads × encodings + 12 inert MALWARE_SIMS
+│   ├── apkbuilder.ts   web2apk/zip2apk/html2apk + injectArtifact (INJECT_PAYLOADS=18)
+│   ├── reverse.ts / config.ts (loadConfig → labscan.config.json) / proxy / device / anonymity …
+├── tests/              test_*.js auto-discovered by tests/run.js (288 checks currently)
+├── dist/               tsc output — the deployable (Dockerfile copies it)
+├── labscan.config.json USER SETTINGS — preserve (gitignored)
+├── labscan-lab/        generated payload-lab artifacts (gitignored)
+└── notebook.md         this file
+```
+
+**Deploy surface:** `npm run build && npm start` / `node dist/labscan.js --ui` /
+`docker build` (Dockerfile + .dockerignore ship dist). README documents CLI + UI + AutoHack.
+
+**Narrative contract (v16):** all output is offensive/verdict-first ("penetrable now",
+attacker's view, threat score) while analyst `remediation` fields remain the fix side.
+Ethics copy ("Only scan systems you own…") unchanged. Human-in-the-loop = mode+tool picker
+(UI AutoHack card / CLI flags) + one-time authorisation; mutating probes never run unauthorised.
+
+**Prior milestones:** v15.2 `6c9d46e` multi-target scanning → v16 `3c44f07` offensive
+narrative + attacks.ts + AutoHack → v16.1 (this pass) design: header collapse, compact cards,
+settings isolation.
