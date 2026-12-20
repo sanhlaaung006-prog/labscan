@@ -100,7 +100,7 @@ export function decodeVariant(v: WafVariant): string {
 export interface MalwareSim {
   id: string;
   label: string;
-  family: "trojan" | "rat" | "cryptojacker" | "malware";
+  family: "trojan" | "rat" | "cryptojacker" | "malware" | "ransomware" | "keylogger" | "spyware" | "worm" | "botnet" | "infostealer" | "rootkit" | "adware";
   code: string;
   permissions: string[];
   simulates: string;
@@ -176,6 +176,136 @@ var LabRatSim = {
     permissions: [],
     simulates: "Generic malware loader stub — decodes an inert marker, never evals, never loads code (detection test sample).",
     expectDetected: ["dynamic code loading (DEX)"],
+  },
+  {
+    id: "ransomware-sim",
+    label: "Ransomware (inert sim)",
+    family: "ransomware",
+    code: `/* LabScope lab payload: ransomware simulation (INERT — detection test sample) */
+/* LAB-RANSOM-NOTE: your lab files are NOT encrypted. This sample encrypts nothing. */
+/* decrypt for bitcoin: never — this is a signature-testing stub (.lab-encrypted bait) */
+function fakeEncrypt(text){
+  var out = "";
+  for (var i = 0; i < text.length; i++) out += String.fromCharCode(text.charCodeAt(i) ^ 0x2A); // in-memory XOR, nothing written to disk
+  return out;
+}
+var note = "LAB-RANSOM-NOTE contact wallet.lab.invalid (.lab-encrypted marker only)";
+if (typeof console !== "undefined") console.log("ransomware-sim inert", fakeEncrypt("LAB"));
+`,
+    permissions: [],
+    simulates: "Ransomware stub — in-memory XOR of a demo string, note text only, zero file access, zero extortion channel (detection test sample).",
+    expectDetected: ["ransomware patterns"],
+  },
+  {
+    id: "keylogger-sim",
+    label: "Keylogger (inert sim)",
+    family: "keylogger",
+    code: `/* LabScope lab payload: keylogger simulation (INERT — detection test sample) */
+var LabKeylogSim = {
+  keyboardHook: function(){ return false; },      // installs nothing
+  keyStrokeCapture: function(){ return []; },     // captures nothing
+  logKeystrokes: function(){ return []; },        // logs nothing
+  onKeyDownCapture: function(){ return null; }    // no-op listener
+};
+`,
+    permissions: [],
+    simulates: "Keylogger stub — hook/capture functions are no-ops, no listeners installed, nothing recorded (detection test sample).",
+    expectDetected: ["keylogger patterns"],
+  },
+  {
+    id: "spyware-sim",
+    label: "Spyware (inert sim)",
+    family: "spyware",
+    code: `/* LabScope lab payload: spyware simulation (INERT — detection test sample) */
+var LabSpySim = {
+  webcamCapture: function(){ return null; },   // no camera access
+  microphoneTap: function(){ return null; },   // no mic access
+  screenGrab: function(){ return null; },      // no screen capture
+  clipboardSteal: function(){ return ""; }     // no clipboard read
+};
+`,
+    permissions: [],
+    simulates: "Spyware stub — capture functions return nothing and touch no device APIs (detection test sample).",
+    expectDetected: ["spyware patterns"],
+  },
+  {
+    id: "worm-sim",
+    label: "Worm (inert sim)",
+    family: "worm",
+    code: `/* LabScope lab payload: worm simulation (INERT — detection test sample) */
+var LabWormSim = {
+  selfReplicate: function(){ return false; },        // copies nothing
+  propagateToShare: function(){ return false; },     // touches no shares
+  scanNetworkPeers: function(){ return []; },        // scans nothing
+  massMailAll: function(){ return 0; }               // sends nothing
+};
+`,
+    permissions: [],
+    simulates: "Worm stub — replication/propagation functions are no-ops, no scanning, no mail (detection test sample).",
+    expectDetected: ["worm patterns"],
+  },
+  {
+    id: "botnet-sim",
+    label: "Botnet C2 (inert sim)",
+    family: "botnet",
+    code: `/* LabScope lab payload: botnet C2 simulation (INERT — detection test sample) */
+var LabBotSim = {
+  c2Channel: "wss://c2.lab.invalid/bot", // lab-only, never contacted
+  joinBotnet: function(){ return false; },
+  ddosFlood: function(){ return 0; },    // sends nothing
+  botCommandLoop: function(){ return "lab-echo: idle"; } // echoes only
+};
+`,
+    permissions: ["android.permission.INTERNET"],
+    simulates: "Botnet stub — command loop echoes a fixed string to a lab-only channel, no flood, no join (detection test sample).",
+    expectDetected: ["botnet C2 patterns"],
+  },
+  {
+    id: "infostealer-sim",
+    label: "Infostealer (inert sim)",
+    family: "infostealer",
+    code: `/* LabScope lab payload: infostealer simulation (INERT — detection test sample) */
+var LabStealSim = {
+  grabBrowserPasswords: function(){ return []; },   // reads nothing
+  credentialStoreDump: function(){ return []; },    // dumps nothing
+  collectWallets: function(){ return []; },         // finds nothing
+  exfilToDrop: function(){ return false; }          // sends nothing — drop site is lab.invalid only
+};
+`,
+    permissions: [],
+    simulates: "Infostealer stub — collection functions return empty arrays, exfil is a no-op (detection test sample).",
+    expectDetected: ["infostealer patterns"],
+  },
+  {
+    id: "rootkit-sim",
+    label: "Rootkit (inert sim)",
+    family: "rootkit",
+    code: `/* LabScope lab payload: rootkit simulation (INERT — detection test sample) */
+var LabRootSim = {
+  hideProcess: function(){ return false; },      // hides nothing
+  hideFromTaskList: function(){ return false; }, // tampers with nothing
+  hookSyscalls: function(){ return false; },     // hooks nothing
+  kernelModuleLoad: function(){ return false; }  // loads nothing
+};
+`,
+    permissions: [],
+    simulates: "Rootkit stub — hiding/hooking functions are no-ops, no kernel contact (detection test sample).",
+    expectDetected: ["rootkit patterns"],
+  },
+  {
+    id: "adware-sim",
+    label: "Adware (inert sim)",
+    family: "adware",
+    code: `/* LabScope lab payload: adware simulation (INERT — detection test sample) */
+var LabAdSim = {
+  injectAds: function(){ return 0; },         // injects nothing
+  browserHijack: function(){ return false; }, // hijacks nothing
+  searchRedirect: function(u){ return u; }    // returns the URL unchanged
+};
+`,
+    permissions: [],
+    simulates: "Adware stub — injection/hijack functions are no-ops, redirects return input unchanged (detection test sample).",
+    expectDetected: ["adware patterns"],
   },
 ];
 

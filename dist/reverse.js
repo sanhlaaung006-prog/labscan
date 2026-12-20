@@ -173,6 +173,14 @@ const SUSPICIOUS = [
     { re: /stratum\+tcp:\/\/|stratum\+ssl:\/\/|xmrig|cryptonight|coinhive|hashrate/i, label: "cryptominer patterns", high: true },
     { re: /keylog|screenshotCapture|reverseShell|remoteShell/, label: "remote-access tool (RAT) patterns", high: true },
     { re: /dropperStage|stageTwo|payloadDropper|installPayload|hideIcon|trojanized/, label: "trojan dropper patterns", high: true },
+    { re: /LAB-RANSOM-NOTE|\.lab-encrypted|ransom|decrypt.*(bitcoin|btc)/i, label: "ransomware patterns", high: true },
+    { re: /keyStrokeCapture|keyboardHook|logKeystrokes|onKeyDownCapture/i, label: "keylogger patterns", high: true },
+    { re: /webcamCapture|microphoneTap|screenGrab|clipboardSteal/i, label: "spyware patterns", high: true },
+    { re: /propagateToShare|scanNetworkPeers|massMailAll|selfReplicate/i, label: "worm patterns", high: true },
+    { re: /botCommandLoop|joinBotnet|c2Channel|ddosFlood/i, label: "botnet C2 patterns", high: true },
+    { re: /grabBrowserPasswords|collectWallets|exfilToDrop|credentialStoreDump/i, label: "infostealer patterns", high: true },
+    { re: /hideProcess|hookSyscalls|hideFromTaskList|kernelModuleLoad/i, label: "rootkit patterns", high: true },
+    { re: /injectAds|browserHijack|searchRedirect/i, label: "adware patterns", high: false },
 ];
 const HIGH_PERMS = new Set([
     "android.permission.SEND_SMS", "android.permission.RECEIVE_SMS", "android.permission.READ_SMS",

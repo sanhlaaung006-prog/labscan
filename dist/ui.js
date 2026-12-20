@@ -60,6 +60,9 @@ const scan_1 = require("./scan");
 const config_1 = require("./config");
 const hist = __importStar(require("./history"));
 const icons_1 = require("./icons");
+const apkbuilder_1 = require("./apkbuilder");
+const node_fs_1 = require("node:fs");
+const node_path_1 = require("node:path");
 function svg(name, cls = "ic") {
     return `<svg class="${cls}" viewBox="0 -960 960 960" aria-hidden="true" focusable="false"><path d="${icons_1.ICON_PATHS[name] ?? ""}"/></svg>`;
 }
@@ -349,6 +352,12 @@ const HTML = `<!doctype html>
   .ripple .rr{position:absolute;border-radius:50%;background:currentColor;opacity:.16;transform:scale(0);
     pointer-events:none;animation:rip .55s ease-out forwards}
   @keyframes rip{to{transform:scale(1);opacity:0}}
+  .slide-switch{position:relative;display:flex;background:var(--secondary-container);border-radius:999px;padding:4px;margin:6px 0 2px;max-width:340px}
+  .slide-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);background:var(--primary);border-radius:999px;transition:transform .22s cubic-bezier(.2,0,0,1);z-index:0}
+  .slide-switch.apk .slide-thumb{transform:translateX(100%)}
+  .slide-btn{position:relative;z-index:1;flex:1;min-height:42px;border:none;background:transparent;cursor:pointer;border-radius:999px;display:flex;align-items:center;justify-content:center;gap:7px;font-size:14.5px;font-weight:600;color:var(--on-surface-variant);transition:color .18s ease}
+  .slide-btn.sel{color:var(--on-primary)}
+  .slide-btn:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
   footer{max-width:880px;margin:20px auto 0;font-size:12px;color:var(--on-surface-variant);text-align:center;line-height:1.5}
   @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
 </style>
@@ -359,6 +368,11 @@ const HTML = `<!doctype html>
     <div class="logo">${svg("radar", "ic lg")}</div>
     <div class="app-name">LabScope</div>
     <span class="verchip">Material You · Android 15</span>
+  </div>
+  <div class="slide-switch" id="viewSwitch" role="tablist" aria-label="Main view">
+    <span class="slide-thumb"></span>
+    <button type="button" class="slide-btn ripple sel" data-view="scan" role="tab" aria-selected="true">${svg("radar", "ic sm")}<span>Scan</span></button>
+    <button type="button" class="slide-btn ripple" data-view="apk" role="tab" aria-selected="false">${svg("bug_report", "ic sm")}<span>APK Builder</span></button>
   </div>
   <div class="page-title-wrap">
     <h1 id="pageTitle">Scan a target</h1>
@@ -504,6 +518,40 @@ const HTML = `<!doctype html>
   </section>
 
   <!-- ============ SETTINGS VIEW ============ -->
+  <!-- ============ APK BUILDER VIEW ============ -->
+  <section id="view-apk" style="display:none">
+    <div class="card">
+      <h2><span class="hic">${svg("bug_report")}</span> APK Builder</h2>
+      <p class="desc">web2apk / zip2apk / html2apk with auto healing, smart decisions and an RE self-test. Optionally inject inert lab payloads (detection-test samples) into the artifact. A real APK is produced when gradle or aapt+d8+apksigner are installed — otherwise a complete, buildable Gradle project is emitted and named in the result.</p>
+      <div class="lbl" style="margin-top:8px">Source</div>
+      <div class="seg small" id="apkSourceSeg" role="group" aria-label="APK source type">
+        <button type="button" class="ripple" data-value="url"><span class="check-ic">${svg("check", "ic sm")}</span><span>Website URL</span></button>
+        <button type="button" class="ripple" data-value="file"><span class="check-ic">${svg("check", "ic sm")}</span><span>ZIP / APK / JS</span></button>
+        <button type="button" class="ripple" data-value="html"><span class="check-ic">${svg("check", "ic sm")}</span><span>HTML paste</span></button>
+      </div>
+      <div id="apkUrlBox" class="textfield" style="margin-top:10px">
+        <span class="lead">${svg("search")}</span>
+        <input id="apkUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://lab.example or lab.local">
+      </div>
+      <div id="apkFileBox" style="display:none;margin-top:10px">
+        <label class="chip-btn ripple" for="apkFile" style="cursor:pointer">${svg("upload", "ic sm")} Choose .zip / .apk / .js / .html file</label>
+        <input type="file" id="apkFile" accept=".zip,.apk,.js,.html,.htm" style="display:none">
+        <div class="cfg-status" id="apkFileStatus">No file chosen.</div>
+      </div>
+      <div id="apkHtmlBox" style="display:none;margin-top:10px">
+        <div class="textfield"><textarea id="apkHtml" rows="5" placeholder="paste an HTML page to wrap into an APK"></textarea></div>
+      </div>
+      <div style="display:flex;gap:9px;margin-top:10px;flex-wrap:wrap">
+        <div class="textfield" style="flex:1;min-width:160px"><input id="apkName" type="text" placeholder="App name (optional)"></div>
+        <div class="textfield" style="flex:1;min-width:160px"><input id="apkPkg" type="text" placeholder="package id (optional)"></div>
+      </div>
+      <div class="lbl" style="margin-top:12px">Inject lab payloads (inert detection-test samples)</div>
+      <div id="apkPayloads" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px"></div>
+      <button type="button" class="chip-btn ripple" id="apkBuildBtn" style="margin-top:14px;width:100%;justify-content:center">${svg("bolt", "ic sm")} <span id="apkBuildTxt">Build</span></button>
+    </div>
+    <div id="apkResult"></div>
+  </section>
+
   <section id="view-settings" style="display:none">
     <div class="card" style="margin-top:2px">
       <h2><span class="hic">${svg("palette")}</span> Appearance</h2>
@@ -1692,17 +1740,141 @@ $("resetBtn").addEventListener("click", function(){
 
 /* ---------- views, app bar, ripple ---------- */
 function setView(name){
-  var scan = name === "scan";
+  var scan = name === "scan", apk = name === "apk";
   $("view-scan").style.display = scan ? "" : "none";
-  $("view-settings").style.display = scan ? "none" : "";
+  $("view-apk").style.display = apk ? "" : "none";
+  $("view-settings").style.display = (scan || apk) ? "none" : "";
   document.querySelectorAll(".navinner button").forEach(function(b){
     b.classList.toggle("sel", b.getAttribute("data-nav") === name);
   });
-  $("pageTitle").textContent = scan ? "Scan a target" : "Settings";
+  document.querySelectorAll("#viewSwitch .slide-btn").forEach(function(b){
+    var on = b.getAttribute("data-view") === name;
+    b.classList.toggle("sel", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  var sw = $("viewSwitch"); if (sw) sw.classList.toggle("apk", apk);
+  $("pageTitle").textContent = scan ? "Scan a target" : apk ? "APK Builder" : "Settings";
   $("pageSub").textContent = scan
     ? "Paste a website URL, domain or IP. Only scan systems you own or have permission to test."
+    : apk
+    ? "Build web2apk / zip2apk artifacts and inject inert lab payloads — authorised lab use only."
     : "Appearance, scan defaults and the config file — saved on this device.";
   window.scrollTo({ top:0, behavior:"smooth" });
+}
+document.querySelectorAll("#viewSwitch .slide-btn").forEach(function(b){
+  b.addEventListener("click", function(){ setView(b.getAttribute("data-view")); });
+});
+
+/* ---------- APK Builder (client) ---------- */
+var apkSourceKind = "url";
+bindSeg("apkSourceSeg", function(v){
+  apkSourceKind = v;
+  $("apkUrlBox").style.display = v === "url" ? "" : "none";
+  $("apkFileBox").style.display = v === "file" ? "" : "none";
+  $("apkHtmlBox").style.display = v === "html" ? "" : "none";
+});
+paintSeg("apkSourceSeg", "url");
+$("apkFile").addEventListener("change", function(){
+  var f = $("apkFile").files[0];
+  $("apkFileStatus").textContent = f ? (f.name + " (" + Math.round(f.size / 1024) + " KB)") : "No file chosen.";
+});
+fetch("/payloads").then(function(r){ return r.json(); }).then(function(j){
+  var box = $("apkPayloads"); if (!box) return;
+  (j.payloads || []).forEach(function(p){
+    var b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip-btn ripple";
+    b.setAttribute("data-pid", p.id);
+    b.style.opacity = "0.72";
+    b.textContent = p.label;
+    b.title = p.simulates || "";
+    b.addEventListener("click", function(){
+      b.classList.toggle("sel");
+      b.style.opacity = b.classList.contains("sel") ? "1" : "0.72";
+    });
+    box.appendChild(b);
+  });
+}).catch(function(){});
+function apkSelectedPayloads(){
+  return [].slice.call(document.querySelectorAll("#apkPayloads .chip-btn.sel")).map(function(b){ return b.getAttribute("data-pid"); });
+}
+function sendApkBuild(body){
+  $("apkBuildTxt").textContent = "Building…";
+  $("apkBuildBtn").disabled = true;
+  fetch("/apkbuild", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(function(r){ return r.json(); })
+    .then(function(j){ renderApkResult(j); })
+    .catch(function(){ snack("Build request failed."); })
+    .then(function(){ $("apkBuildTxt").textContent = "Build"; $("apkBuildBtn").disabled = false; });
+}
+$("apkBuildBtn").addEventListener("click", function(){
+  var body = { kind: apkSourceKind, payloadIds: apkSelectedPayloads(), appName: $("apkName").value, packageId: $("apkPkg").value };
+  if (apkSourceKind === "url"){
+    body.url = $("apkUrl").value;
+    if (!body.url){ snack("Enter a website URL first."); return; }
+    sendApkBuild(body);
+  } else if (apkSourceKind === "html"){
+    body.html = $("apkHtml").value;
+    if (!body.html){ snack("Paste an HTML page first."); return; }
+    sendApkBuild(body);
+  } else {
+    var f = $("apkFile").files[0];
+    if (!f){ snack("Choose a file first."); return; }
+    var rd = new FileReader();
+    rd.onload = function(){
+      body.fileName = f.name;
+      body.fileB64 = String(rd.result).split(",")[1];
+      sendApkBuild(body);
+    };
+    rd.readAsDataURL(f);
+  }
+});
+function renderApkResult(j){
+  var box = $("apkResult");
+  if (!box) return;
+  if (!j || j.ok === false){
+    box.innerHTML = '<div class="card"><h2>Build failed</h2><p class="desc">' + esc((j && j.error) || "unknown error") + "</p></div>";
+    snack("Build failed.");
+    return;
+  }
+  var r = j.result || {};
+  var h = '<div class="card"><h2>' + icon("check_circle", "ic sm") + " Build result</h2>";
+  if (j.mode === "inject"){
+    h += '<p class="desc">Injected ' + (r.injected || []).length + " payload(s) — RE triage " + (r.triage && r.triage.highInterest ? "FLAGGED the artifact" : "did not flag the artifact") + ".</p>";
+    h += '<ul class="ai-actions"><li><b>Detected markers:</b> ' + esc(((r.triage && r.triage.detected) || []).join(", ") || "—") + "</li>";
+    h += "<li><b>Missed:</b> " + esc(((r.triage && r.triage.missed) || []).join(", ") || "none") + "</li></ul>";
+  } else {
+    h += '<p class="desc"><b>' + esc(r.appName || "app") + "</b> · " + esc(r.packageId || "") + " — " + (r.apkBuilt ? "real APK built" : "complete Gradle project (no APK toolchain here)") + "</p>";
+    if (r.apkNote) h += '<div class="cfg-status">' + esc(r.apkNote) + "</div>";
+    if (r.decisions && r.decisions.length){
+      h += '<div class="lbl" style="margin-top:12px">Smart decisions</div><ul class="ai-actions">';
+      r.decisions.forEach(function(d){ h += "<li><b>" + esc(d.decision) + "</b> — " + esc(d.reason) + "</li>"; });
+      h += "</ul>";
+    }
+    if (r.healing && r.healing.length){
+      h += '<div class="lbl" style="margin-top:12px">Auto healing</div><ul class="ai-actions">';
+      r.healing.forEach(function(a){ h += "<li>" + esc(a.action || a.what || a.step || "heal") + (a.detail || a.reason ? " — " + esc(a.detail || a.reason) : "") + "</li>"; });
+      h += "</ul>";
+    }
+    if (r.selfTest){
+      h += '<div class="lbl" style="margin-top:12px">RE self-test</div><ul class="ai-actions"><li><b>' + (r.selfTest.detected ? "PASSED" : "PARTIAL") + "</b> — " + esc(r.selfTest.detail || "") + "</li></ul>";
+    }
+    if (r.toolchain){
+      var t = r.toolchain;
+      var have = Object.keys(t).filter(function(k){ return t[k]; });
+      h += '<div class="lbl" style="margin-top:12px">Toolchain</div><div class="cfg-status">' + (have.length ? esc(have.join(", ")) + " available on this host" : "none available — project output only") + "</div>";
+    }
+  }
+  if (j.files && j.files.length){
+    h += '<div class="lbl" style="margin-top:12px">Artifacts</div><div style="display:flex;gap:8px;flex-wrap:wrap">';
+    j.files.forEach(function(f){
+      h += '<a class="chip-btn ripple" style="text-decoration:none" href="/download?build=' + encodeURIComponent(j.dir || "") + "&file=" + encodeURIComponent(f) + '">' + icon("download", "ic sm") + " " + esc(f) + "</a>";
+    });
+    h += "</div>";
+  }
+  h += "</div>";
+  box.innerHTML = h;
+  snack("Build finished.");
 }
 document.querySelectorAll(".navinner button").forEach(function(b){
   b.addEventListener("click", function(){ setView(b.getAttribute("data-nav")); });
@@ -1921,6 +2093,112 @@ function startUi(port = 8790) {
                 }
                 finally {
                     (0, net_1.setProxy)(prev);
+                }
+            })
+                .catch(() => { if (!res.headersSent)
+                json(res, 400, { error: "bad request" }); });
+            return;
+        }
+        if (req.method === "GET" && url === "/payloads") {
+            json(res, 200, { payloads: apkbuilder_1.INJECT_PAYLOADS.map((p) => ({ id: p.id, label: p.label, simulates: p.simulates })) });
+            return;
+        }
+        if (req.method === "GET" && url.startsWith("/download")) {
+            try {
+                const q = new URL("http://local" + url).searchParams;
+                const dir = q.get("build") ?? "";
+                const file = q.get("file") ?? "";
+                if (!/^[a-z0-9_-]+$/i.test(dir) || !/^[a-z0-9_.-]+$/i.test(file) || file.includes("..")) {
+                    json(res, 400, { error: "bad file reference" });
+                    return;
+                }
+                const base = (0, node_path_1.resolve)(process.cwd(), "labscan-builds");
+                const p = (0, node_path_1.resolve)(base, dir, file);
+                if (!p.startsWith(base) || !(0, node_fs_1.existsSync)(p) || !(0, node_fs_1.statSync)(p).isFile()) {
+                    json(res, 404, { error: "not found" });
+                    return;
+                }
+                const ctype = file.endsWith(".zip") ? "application/zip"
+                    : file.endsWith(".apk") ? "application/vnd.android.package-archive"
+                        : file.endsWith(".json") ? "application/json"
+                            : "application/octet-stream";
+                res.writeHead(200, { "content-type": ctype, "content-disposition": 'attachment; filename="' + file + '"' });
+                (0, node_fs_1.createReadStream)(p).pipe(res);
+            }
+            catch {
+                if (!res.headersSent)
+                    json(res, 500, { error: "download failed" });
+            }
+            return;
+        }
+        if (req.method === "POST" && url === "/apkbuild") {
+            readBody(req, 64_000_000)
+                .then(async (body) => {
+                let parsed = {};
+                try {
+                    parsed = JSON.parse(body || "{}");
+                }
+                catch {
+                    json(res, 400, { error: "bad json" });
+                    return;
+                }
+                try {
+                    const kind = String(parsed.kind ?? "url");
+                    const payloadIds = Array.isArray(parsed.payloadIds) ? parsed.payloadIds.filter((x) => typeof x === "string").slice(0, 24) : [];
+                    const appName = typeof parsed.appName === "string" && parsed.appName.trim() ? parsed.appName.trim().slice(0, 60) : undefined;
+                    const packageId = typeof parsed.packageId === "string" && /^[a-zA-Z][\w.]{2,80}$/.test(parsed.packageId) ? parsed.packageId : undefined;
+                    const buildDir = Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+                    const outDir = (0, node_path_1.join)(process.cwd(), "labscan-builds", buildDir);
+                    (0, node_fs_1.mkdirSync)(outDir, { recursive: true });
+                    let mode = "build";
+                    let result;
+                    if (kind === "url") {
+                        const u = String(parsed.url ?? "").trim();
+                        if (!/^https?:\/\//i.test(u)) {
+                            json(res, 400, { error: "URL must start with http:// or https://" });
+                            return;
+                        }
+                        result = await (0, apkbuilder_1.buildApk)({ kind: "url", url: u }, { appName, packageId, inject: payloadIds, outDir });
+                    }
+                    else if (kind === "html") {
+                        const html = String(parsed.html ?? "");
+                        if (!html.trim()) {
+                            json(res, 400, { error: "empty HTML" });
+                            return;
+                        }
+                        result = await (0, apkbuilder_1.buildApk)({ kind: "html", html: html.slice(0, 2_000_000) }, { appName, packageId, inject: payloadIds, outDir });
+                    }
+                    else {
+                        const fileB64 = String(parsed.fileB64 ?? "");
+                        const fileName = String(parsed.fileName ?? "upload.bin").replace(/[^a-z0-9_.-]/gi, "_").slice(0, 80);
+                        if (!fileB64) {
+                            json(res, 400, { error: "missing file" });
+                            return;
+                        }
+                        const buf = Buffer.from(fileB64, "base64");
+                        if (!buf.length) {
+                            json(res, 400, { error: "bad file data" });
+                            return;
+                        }
+                        const srcPath = (0, node_path_1.join)(outDir, fileName);
+                        (0, node_fs_1.writeFileSync)(srcPath, buf);
+                        const lower = fileName.toLowerCase();
+                        if (lower.endsWith(".apk") || lower.endsWith(".js")) {
+                            mode = "inject";
+                            result = (0, apkbuilder_1.injectArtifact)(srcPath, payloadIds, outDir);
+                        }
+                        else if (lower.endsWith(".zip")) {
+                            result = await (0, apkbuilder_1.buildApk)({ kind: "zip", zipPath: srcPath }, { appName, packageId, inject: payloadIds, outDir });
+                        }
+                        else {
+                            result = await (0, apkbuilder_1.buildApk)({ kind: "html", html: buf.toString("utf8").slice(0, 2_000_000) }, { appName, packageId, inject: payloadIds, outDir });
+                        }
+                    }
+                    const files = (0, node_fs_1.readdirSync)(outDir).filter((f) => f !== (0, node_path_1.basename)(String(parsed.fileName ?? ""))).slice(0, 40);
+                    json(res, 200, { ok: true, mode, dir: buildDir, files, result });
+                }
+                catch (e) {
+                    json(res, 500, { error: String(e) });
                 }
             })
                 .catch(() => { if (!res.headersSent)

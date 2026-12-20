@@ -46,6 +46,41 @@ Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
 - **Attack mode removed** — the scan is one auto pipeline (recon → vuln tests → late-stage strikes at Max). Imported report findings (`--import-report`, UI **Report import** card) still drive targeted strikes in authorised runs.
 - **Smart analysis merged** — the plain-words summary now sits inside the Smart analysis card as its "In plain words" section (also renamed in text/markdown reports).
 
+## Deploy for real research use
+
+**Local (Node ≥ 18, zero runtime dependencies):**
+```bash
+npm install && npm run build
+npm run start:ui        # web UI on http://0.0.0.0:8790
+npm test                # full module test suite
+node dist/labscan.js https://target.lab --effort 2    # CLI scan
+```
+
+**Docker:**
+```bash
+docker build -t labscan .
+docker run --rm -p 8790:8790 -v "$PWD/labscan.config.json:/app/labscan.config.json" labscan
+```
+
+**Phone (Termux)** — see the section below; the same `--ui` server serves the Material You
+interface to the phone browser.
+
+**HTTP API (all JSON):** `POST /scan` (run a scan with progress SSE), `POST /apkbuild`
+(web2apk/zip2apk/inject with `kind: url|html|file`, `payloadIds`, `appName`, `packageId`),
+`GET /payloads` (injectable lab/malware-sim corpus), `GET /download?build=&file=` (artifacts),
+`GET|POST /config`, `GET /history`, `GET /health`.
+
+**Configuration** — `labscan.config.json` next to the binary (created on first run, edited from
+Settings): theme, seed colour, port timeout, default effort, WHOIS/TLS/RE/UDP toggles, proxy
+mode + URL, LLM researcher endpoint pool, lab-login wordlists. Everything has safe defaults;
+the file is git-ignored so keys never leave the device.
+
+**Research ethics gates (by design, not optional):** scans run passive-only until effort > 2
+asks a one-time authorised confirmation; mutating checks, brute force, lab logins and the
+hacker chain only run on explicitly authorised runs (`--authorised`/`--hacker` or the UI
+confirmation); malware-family samples are **inert detection-test corpora** (lab hosts only,
+bounded, no persistence) for testing your AV/EDR/YARA pipelines — never weaponisable.
+
 ## Run it on your phone (Termux)
 
 ```bash

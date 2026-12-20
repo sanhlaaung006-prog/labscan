@@ -8,3 +8,5 @@ screenshots/
 
 # generated payload-lab packages
 labscan-lab/
+# generated build artifacts (APK Builder)
+labscan-builds/

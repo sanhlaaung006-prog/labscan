@@ -2,17 +2,39 @@
   "name": "labscan",
   "version": "1.0.0",
   "private": true,
-  "description": "LabScope — authorised lab/CTF security auditor (TypeScript, zero runtime deps)",
+  "description": "LabScope \u2014 authorised lab/CTF security auditor (TypeScript, zero runtime deps)",
   "type": "commonjs",
   "main": "dist/labscan.js",
-  "bin": { "labscan": "dist/labscan.js" },
+  "bin": {
+    "labscan": "dist/labscan.js"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json && chmod +x dist/labscan.js",
-    "start": "node dist/labscan.js"
+    "start": "node dist/labscan.js",
+    "start:ui": "node dist/labscan.js --ui",
+    "test": "node tests/run.js",
+    "deploy": "npm run build && npm run start:ui"
   },
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "devDependencies": {
     "@types/node": "^20.11.0",
     "typescript": "^5.3.0"
-  }
+  },
+  "keywords": [
+    "security",
+    "lab",
+    "ctf",
+    "pentest",
+    "recon",
+    "apk-builder",
+    "reverse-engineering",
+    "detection-testing"
+  ],
+  "files": [
+    "dist",
+    "README.md",
+    "PLAN.md"
+  ]
 }

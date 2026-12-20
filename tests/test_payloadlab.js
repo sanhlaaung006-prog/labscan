@@ -35,9 +35,9 @@ module.exports = async function run() {
   check("payload families covered", new Set(pl.LAB_PAYLOADS.map((p) => p.family)).size >= 5);
 
   // --- malware sims: shape + calibration labels exist as declared ---
-  check("MALWARE_SIMS has 4", pl.MALWARE_SIMS.length === 4);
+  check("MALWARE_SIMS has 12", pl.MALWARE_SIMS.length === 12);
   const fams = pl.MALWARE_SIMS.map((s) => s.family).sort().join(",");
-  check("families trojan,rat,cryptojacker,malware", fams === "cryptojacker,malware,rat,trojan", fams);
+  check("12 distinct malware families", fams === "adware,botnet,cryptojacker,infostealer,keylogger,malware,ransomware,rat,rootkit,spyware,trojan,worm", fams);
   for (const s of pl.MALWARE_SIMS) {
     check(`${s.id} declares expectDetected`, Array.isArray(s.expectDetected) && s.expectDetected.length > 0);
     check(`${s.id} carries simulates text`, /inert|detection test/i.test(s.simulates));
@@ -76,9 +76,9 @@ module.exports = async function run() {
 
   // --- lab package on disk ---
   const pkg = pl.buildLabPackage(path.join(tmp, "labscan-lab"));
-  check("lab package writes files", pkg.files.length >= 10 + 10 * 5 + 4, String(pkg.files.length));
+  check("lab package writes files", pkg.files.length >= 10 + 10 * 5 + 12, String(pkg.files.length));
   check("lab package has README + index", fs.existsSync(path.join(pkg.dir, "README.txt")) && fs.existsSync(path.join(pkg.dir, "index.json")));
-  check("index records sims", pkg.index.sims === 4 && pkg.index.payloads === 10);
+  check("index records sims", pkg.index.sims === 12 && pkg.index.payloads === 10);
 
   console.log("");
   return { pass, fail };

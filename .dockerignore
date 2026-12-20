@@ -1,0 +1,7 @@
+node_modules
+dist
+labscan-lab
+labscan-builds
+*.log
+.git
+labscan.config.json
