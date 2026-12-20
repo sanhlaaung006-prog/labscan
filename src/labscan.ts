@@ -349,7 +349,7 @@ async function main(): Promise<void> {
     }
   }
 
-  if (!args.target) {
+  if (!args.target && !args.targetsFile) {
     console.error(usage());
     process.exit(2);
   }
@@ -366,7 +366,7 @@ async function main(): Promise<void> {
   }
 
   const opts: ScanOptions = {
-    target: args.target,
+    target: args.target ?? "",
     effort: args.effort,
     authorised: args.authorised,
     bruteLogin: args.bruteLogin,
@@ -421,7 +421,7 @@ async function main(): Promise<void> {
   }
   const coolCfg = cfg.scanCooldownSec;
   const parsedT = parseTargets(
-    args.targetsFile ? readFileSync(args.targetsFile, "utf8") + "\n" + args.target : args.target,
+    args.targetsFile ? readFileSync(args.targetsFile, "utf8") + "\n" + (args.target ?? "") : (args.target ?? ""),
   );
   for (const note of parsedT.notes) console.error(`▸ ${note}`);
   for (const rej of parsedT.rejected) console.error(`▸ rejected: ${rej.raw} — ${rej.note}`);

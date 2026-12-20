@@ -469,7 +469,7 @@ async function main() {
             process.exit(2);
         }
     }
-    if (!args.target) {
+    if (!args.target && !args.targetsFile) {
         console.error(usage());
         process.exit(2);
     }
@@ -485,7 +485,7 @@ async function main() {
         }
     }
     const opts = {
-        target: args.target,
+        target: args.target ?? "",
         effort: args.effort,
         authorised: args.authorised,
         bruteLogin: args.bruteLogin,
@@ -539,7 +539,7 @@ async function main() {
         console.error(`\u25b8 AUTONOMOUS HACK (${opts.autoHack}) \u2014 kill chain: recon \u2192 attack surface \u2192 exploitation \u2192 credential strikes \u2192 verdict`);
     }
     const coolCfg = cfg.scanCooldownSec;
-    const parsedT = (0, targets_1.parseTargets)(args.targetsFile ? (0, node_fs_1.readFileSync)(args.targetsFile, "utf8") + "\n" + args.target : args.target);
+    const parsedT = (0, targets_1.parseTargets)(args.targetsFile ? (0, node_fs_1.readFileSync)(args.targetsFile, "utf8") + "\n" + (args.target ?? "") : (args.target ?? ""));
     for (const note of parsedT.notes)
         console.error(`▸ ${note}`);
     for (const rej of parsedT.rejected)

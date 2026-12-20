@@ -1647,6 +1647,7 @@ function applySettingsUI(){
   var uaI2 = $("uaInput"); if (uaI2) uaI2.value = settings.userAgent || "";
   var ptI2 = $("portsInput"); if (ptI2) ptI2.value = settings.scanPorts || "";
   var scI2 = $("scopeInput"); if (scI2) scI2.value = settings.scanScope || "";
+  updateToolsCount();
   applyLook();
   var tco = $("toolsCard");
   if (tco) {
