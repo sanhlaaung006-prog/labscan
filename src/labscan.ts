@@ -41,6 +41,7 @@ interface Args {
   mode: string;
   importReport?: string;
   dohUrl: string;
+  aiAttack: boolean;
   labLoginMax: number;
   ui: boolean;
   uiPort: number;
@@ -108,7 +109,7 @@ function parseArgs(argv: string[]): Args {
     whois: cfg.whoisGeo, tls: cfg.tlsAudit, deepHttp: cfg.deepHttp,
     exposureProbes: cfg.exposureProbes, smartProbes: cfg.smartProbes, activeProbes: cfg.activeProbes, udp: cfg.udpScan,
     reverse: cfg.reverseEngineering, proxyMode: cfg.proxyMode, proxyUrl: cfg.proxyUrl, mode: cfg.scanMode,
-    dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts,
+    dohUrl: cfg.dohUrl, labLoginMax: cfg.labLoginMaxAttempts, aiAttack: cfg.aiAttack,
     ui: false, uiPort: 8790,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -120,6 +121,7 @@ function parseArgs(argv: string[]): Args {
       case "--authorised": case "--authorized": a.authorised = true; break;
       case "--brute-login": a.bruteLogin = true; break;
       case "--no-brute-login": a.bruteLogin = false; break;
+      case "--no-ai-attack": a.aiAttack = false; break;
       case "--creds": a.credsFile = next(); break;
       case "--login-url": a.loginUrl = next(); break;
       case "--user-field": a.userField = next(); break;
@@ -308,6 +310,7 @@ async function main(): Promise<void> {
     importedFindings,
     dohUrl: args.dohUrl || undefined,
     labLoginMax: Number.isNaN(args.labLoginMax) ? undefined : Math.min(250, Math.max(10, args.labLoginMax)),
+    aiAttack: args.aiAttack,
   };
 
   const t0 = Date.now();

@@ -216,6 +216,10 @@ const HTML = `<!doctype html>
   /* Results */
   .counts{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
   .count-chip{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:6px 13px;font-size:12.5px;font-weight:700}
+  .sev-legend{display:flex;flex-wrap:wrap;gap:5px 14px;align-items:center;font-size:12px;color:var(--on-surface-variant);margin-top:10px}
+  .sev-legend .chip-btn{margin-left:auto}
+  .sevdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+  .sevdot.sev-FAIL{background:var(--error)} .sevdot.sev-WARN{background:var(--warn)} .sevdot.sev-PASS{background:var(--pass)} .sevdot.sev-INFO{background:var(--on-surface-variant)}
   .summary-card{background:var(--primary-container);color:var(--on-primary-container);border-radius:24px;padding:18px;margin-top:14px}
   .summary-card h2{font-size:16px;font-weight:600;margin:0 0 8px;display:flex;gap:9px;align-items:center}
   .summary-card ul{margin:0;padding-left:19px}
@@ -441,6 +445,11 @@ const HTML = `<!doctype html>
         <span class="ric">${svg("bug_report")}</span>
         <div><div class="rtitle">Reverse engineering</div></div>
         <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="reverse" aria-label="Guide: Reverse engineering">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolReverse" role="switch" aria-checked="true" aria-label="Reverse engineering"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+      </div>
+      <div class="row">
+        <span class="ric">${svg("smart_toy")}</span>
+        <div><div class="rtitle">AI multi planned attacking</div></div>
+        <span class="rsp" style="display:flex;align-items:center;gap:10px"><button type="button" class="iconbtn guide-btn" data-guide="aiattack" aria-label="Guide: AI multi planned attacking">${svg("info", "ic sm")}</button><button type="button" class="switch" id="toolAiAttack" role="switch" aria-checked="true" aria-label="AI multi planned attacking"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
       </div>
     </div>
@@ -670,7 +679,7 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
   subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
   labLoginUserField:"username", labLoginPassField:"password", whoisGeo:true, tlsAudit:true,
-  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
+  deepHttp:true, exposureProbes:true, smartProbes:true, activeProbes:false, udpScan:true, reverseEngineering:true, aiAttack:true, proxyMode:"off", proxyUrl:"", scanMode:"auto", dohUrl:"", labLoginMaxAttempts:250, maxConfirmed:false,
   rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
@@ -689,7 +698,7 @@ function sanitize(raw, base){
   if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
   if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
-  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
+  ["whoisGeo","tlsAudit","deepHttp","exposureProbes","smartProbes","activeProbes","udpScan","reverseEngineering","aiAttack","maxConfirmed"].forEach(function(k){ if (typeof raw[k] === "boolean") o[k] = raw[k]; });
   if (raw.proxyMode === "off" || raw.proxyMode === "custom" || raw.proxyMode === "tor-auto") o.proxyMode = raw.proxyMode;
   if (typeof raw.proxyUrl === "string") o.proxyUrl = raw.proxyUrl.trim().slice(0,500);
   if (raw.scanMode === "auto" || raw.scanMode === "attack") o.scanMode = raw.scanMode;
@@ -969,7 +978,7 @@ function startScan(){
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     whois: settings.whoisGeo, tls: settings.tlsAudit, deepHttp: settings.deepHttp,
     exposureProbes: settings.exposureProbes, smartProbes: settings.smartProbes, activeProbes: settings.activeProbes, udp: settings.udpScan,
-    reverse: settings.reverseEngineering, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
+    reverse: settings.reverseEngineering, aiAttack: settings.aiAttack, proxyMode: settings.proxyMode, proxyUrl: settings.proxyUrl,
     mode: state.mode,
     dohUrl: settings.dohUrl,
     labLoginMax: settings.labLoginMaxAttempts,
@@ -1060,7 +1069,13 @@ function renderDone(ev){
     ["PASS","WARN","FAIL","INFO"].forEach(function(k){
       if (ev.counts[k]) chips += '<span class="count-chip sev-' + k + '">' + icon(SEV_ICON[k]) + " " + ev.counts[k] + " " + k.toLowerCase() + "</span>";
     });
-    if (chips) html = '<div class="counts">' + chips + "</div>" + html;
+    var legend = '<div class="sev-legend">' +
+      '<span><span class="sevdot sev-FAIL"></span><b>FAIL</b> critical \u00b7 exploitable</span>' +
+      '<span><span class="sevdot sev-WARN"></span><b>WARN</b> fix security settings</span>' +
+      '<span><span class="sevdot sev-PASS"></span><b>PASS</b> safe</span>' +
+      '<span><span class="sevdot sev-INFO"></span><b>INFO</b> observation</span>' +
+      '<button type="button" class="chip-btn ripple guide-btn" data-guide="severity">' + icon("info", "ic sm") + ' Severity guide</button></div>';
+    if (chips) html = '<div class="counts">' + chips + "</div>" + legend + html;
   }
   $("results").innerHTML = html;
   $("actions").style.display = "flex";
@@ -1108,6 +1123,7 @@ function applySettingsUI(){
   paintSwitch($("toolActive"), settings.activeProbes);
   paintSwitch($("toolUdp"), settings.udpScan);
   paintSwitch($("toolReverse"), settings.reverseEngineering);
+  paintSwitch($("toolAiAttack"), settings.aiAttack);
   paintSeg("proxyModeSeg", settings.proxyMode);
   setMode(settings.scanMode || "auto", false);
   paintSeg("defaultModeSeg", settings.scanMode || "auto");
@@ -1185,6 +1201,7 @@ bindTool("toolLogin", "labLoginEnabled", "setLoginSwitch");
 bindTool("toolActive", "activeProbes");
 bindTool("toolUdp", "udpScan");
 bindTool("toolReverse", "reverseEngineering");
+bindTool("toolAiAttack", "aiAttack");
 /* ---------- mode (Auto / Attack) + report import ---------- */
 var attackImport = null;
 function setMode(m, save){
@@ -1286,7 +1303,9 @@ var GUIDES = {
   login: { title: "Lab login test", body: '<ul class="ai-actions"><li>Auto-discovers the login form (real field names + POST target), then tries known lab/default credentials from Settings.</li><li>Max effort only. Credentials live only in this device config file; bounded and throttled.</li></ul>' },
   udp: { title: "UDP packet scan", body: '<ul class="ai-actions"><li>Packet-level UDP probes (DNS, NTP, SNMP, SSDP, IKE, mDNS...) — open vs filtered read from replies and ICMP feedback. Works without root.</li><li>Effort 1.5 and up. On rooted/privileged devices extra external packet tools (nmap SYN) join in at Max.</li></ul>' },
   active: { title: "Active attack probes", body: '<ul class="ai-actions"><li>Opt-in offensive checks: FTP anonymous login, SMTP open relay, unauthenticated Redis/Elasticsearch/Memcached/Docker-API, SNMP public community, SQL-error, reflection, open-redirect, path-traversal, SSTI and CRLF probes, DNS zone transfer — intensities scale with the effort bar.</li><li>Max effort and authorised confirmation required. Off by default.</li></ul>' },
-  reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' }
+  reverse: { title: "Reverse engineering", body: '<ul class="ai-actions"><li>At Max, when path discovery finds a downloadable artifact (.apk/.dex/.jar/.ipa), LabScope fetches it (through the proxy, if on) and triages it without executing: format, SHA-256, entropy, archive entries, and strings — embedded URLs/IPs, hardcoded-secret patterns, risky capability APIs.</li><li>For APKs it also reads manifest permissions. Secret indicators or high-risk capabilities produce a decisive FAIL verdict: manual reverse engineering recommended. Standalone on any file: labscan --analyze file.apk</li></ul>' },
+  aiattack: { title: "AI multi-planned attacking", body: '<ul class="ai-actions"><li><b>Last stage:</b> after recon, vulnerability tests, brute force and RE have collected every finding, the AI reads all FAIL/WARN results and builds one prioritised multistep attack plan.</li><li>It then executes the plan with the LabScope tools: unauthenticated service strikes (Redis, Elasticsearch, FTP, SMTP, Memcached, Docker API), sensitive-file disclosure grabs (.env, .git, SQL dumps), active web payloads (SQLi, XSS, LFI, SSRF probes), a credential chain (secrets leaked in files are fed into the login strike), TLS verification and dangling-DNS checks.</li><li>Confirmed strikes become FAIL findings \u2014 that weakness is exploitable right now. Resisted strikes stay INFO evidence the target held this run.</li><li>Runs at Max effort in Auto mode, or any effort in Attack mode, behind the authorised confirmation. The number of strikes scales with the effort bar.</li></ul>' },
+  severity: { title: "What FAIL / WARN / PASS mean", body: '<ul class="ai-actions"><li><b style="color:var(--error)">FAIL \u2014 critical, exploitable.</b> A confirmed weakness an attacker can use right now: open database, working default credentials, readable secrets. Fix these first.</li><li><b style="color:var(--warn)">WARN \u2014 must change security settings.</b> Not directly exploitable on its own, but a real misconfiguration. Attackers chain WARNs together (weak TLS + missing headers + version leak) into a breach \u2014 harden them, do not ignore them.</li><li><b style="color:var(--pass)">PASS (green) \u2014 safe.</b> That check passed. No action needed.</li><li><b>INFO \u2014 observation.</b> Context only: ports seen, banners, timings. No action by itself.</li><li>Rule of thumb: <b>FAIL = fix today \u00b7 WARN = fix this week \u00b7 PASS = leave it \u00b7 INFO = know it.</b></li></ul>' }
 };
 function openGuide(key){
   var g = GUIDES[key]; if (!g) return;
@@ -1297,6 +1316,10 @@ function openGuide(key){
 function closeGuide(){ $("guideDialog").hidden = true; }
 document.querySelectorAll(".guide-btn").forEach(function(b){
   b.addEventListener("click", function(){ openGuide(b.getAttribute("data-guide")); });
+});
+document.addEventListener("click", function(e){
+  var b = e.target.closest ? e.target.closest(".guide-btn[data-guide]") : null;
+  if (b) openGuide(b.getAttribute("data-guide"));
 });
 $("guideCloseBtn").addEventListener("click", closeGuide);
 $("guideDialog").addEventListener("click", function(e){ if (e.target === this) closeGuide(); });
@@ -1595,6 +1618,7 @@ function startUi(port = 8790) {
                         activeProbes: opts.activeProbes === undefined ? cfg.activeProbes : !!opts.activeProbes,
                         udp: opts.udp === undefined ? cfg.udpScan : !!opts.udp,
                         reverse: opts.reverse === undefined ? cfg.reverseEngineering : !!opts.reverse,
+                        aiAttack: opts.aiAttack === undefined ? cfg.aiAttack : !!opts.aiAttack,
                         proxyMode: pxMode,
                         proxyUrl: str(opts.proxyUrl, 500, "") || cfg.proxyUrl || undefined,
                         mode: String(opts.mode ?? cfg.scanMode) === "attack" ? "attack" : "auto",

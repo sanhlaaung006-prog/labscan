@@ -67,6 +67,7 @@ export class Report {
     const c = this.counts();
     out.push(color ? `${BOLD}== Summary ==${RESET}` : "== Summary ==");
     out.push(`Findings: ${c.PASS} pass · ${c.WARN} warn · ${c.FAIL} fail · ${c.INFO} info`);
+    out.push("Severity guide: FAIL = critical and exploitable — fix first · WARN = not directly exploitable alone, but you must change these security settings (attackers chain warnings) · PASS (green) = safe, check passed · INFO = observation/context");
     out.push("LabScope — authorised lab/CTF testing only. Verify findings before acting.");
     return out.join("\n");
   }
@@ -94,6 +95,11 @@ export class Report {
     }
     const c = this.counts();
     lines.push("## Summary", "", `Findings: ${c.PASS} pass · ${c.WARN} warn · ${c.FAIL} fail · ${c.INFO} info`, "");
+    lines.push("## Severity guide", "",
+      "- **FAIL** (red) — critical: a confirmed weakness that is exploitable now. Fix first.",
+      "- **WARN** (amber) — not directly exploitable on its own, but you must change these security settings; attackers chain warnings into breaches.",
+      "- **PASS** (green) — safe: the check passed, no action needed.",
+      "- **INFO** (grey) — observation/context only.", "");
     lines.push("_LabScope — authorised lab/CTF testing only._");
     return lines.join("\n");
   }

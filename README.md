@@ -432,3 +432,38 @@ full payloads … No recon phases\").
   custom proxy (SOCKS5/HTTP CONNECT → example.com:80) or checks Tor on
   9150, and reports the result inline (`POST /proxy-test`); the live
   proxy setting is restored afterwards.
+
+## v10 — AI multi-planned attacking (last stage) + severity guide
+
+**AI at the last stage.** After recon, vulnerability tests, brute force
+and RE have collected every finding, the AI (`src/aiattack.ts`) reads all
+FAIL/WARN results — e.g. "6 fail, 12 warn" — builds **one prioritised
+multi-step strike plan**, and executes it with the existing tools:
+
+1. **Service strikes** — Redis/Elasticsearch unauthenticated, FTP
+   anonymous, SMTP open-relay, Memcached, Docker API, SNMP, AXFR.
+2. **Disclosure strike** — fetches sensitive paths (`.env`, `.git/config`,
+   SQL dumps, actuator, …) and classifies the content; leaked credentials
+   are extracted.
+3. **Web payload strike** — active SQLi/XSS/LFI/SSRF probes (also chained
+   onto discovered subdomains).
+4. **Credential strike** — login brute force, *chained*: secrets extracted
+   by step 2 are tried first.
+5. **TLS verification / dangling-DNS takeover check.**
+6. **RE evidence notes** — static secret/capability findings are flagged
+   for manual lab validation (the AI never fires artifact credentials).
+
+Confirmed strikes are written back as **FAIL** findings with the source
+finding cited; resisted strikes stay INFO evidence. In Attack mode the
+imported report's findings feed the same planner. Gated like the other
+offensive stages: Max effort in Auto (any effort in Attack), authorised
+confirmation required, step cap scales with effort (4→16). New Tools-card
+tile **"AI multi planned attacking"** (`aiAttack`, default on; CLI
+`--no-ai-attack`).
+
+**Severity guide.** Results now carry a permanent legend under the count
+chips — **FAIL** (red) critical & exploitable, fix first · **WARN**
+(amber) must change your security settings (attackers chain warnings) ·
+**PASS** (green) safe · **INFO** observation — with a **Severity guide**
+button opening the full explanation (also in the CLI text report and the
+Markdown export footer).

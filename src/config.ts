@@ -30,6 +30,7 @@ export interface LabConfig {
   activeProbes: boolean; // tool toggle: active attack probes (Max+authorised, opt-in)
   udpScan: boolean; // tool toggle: packet-level UDP scan (effort >= 1.5)
   reverseEngineering: boolean; // tool toggle: automated RE triage (Max, on artifact hits)
+  aiAttack: boolean; // tool toggle: AI multi-planned attacking (last stage, Max/Attack)
   proxyMode: ProxyMode; // anonymity at scan start: off | custom | tor-auto
   proxyUrl: string; // custom proxy URL: socks5://host:port or http://host:port
   scanMode: "auto" | "attack"; // UI/CLI default: auto (recon->tests->late attack) | attack (advanced methods first)
@@ -60,6 +61,7 @@ export const DEFAULT_CONFIG: LabConfig = {
   activeProbes: false,
   udpScan: true,
   reverseEngineering: true,
+  aiAttack: true,
   proxyMode: "off",
   proxyUrl: "",
   scanMode: "auto",
@@ -101,7 +103,7 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
     out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
   }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
-  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "maxConfirmed"] as const) {
+  for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "maxConfirmed"] as const) {
     if (typeof r[k] === "boolean") out[k] = r[k] as boolean;
   }
   if (r.proxyMode === "off" || r.proxyMode === "custom" || r.proxyMode === "tor-auto") out.proxyMode = r.proxyMode;

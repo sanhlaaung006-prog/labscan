@@ -47,6 +47,7 @@ const config_1 = require("./config");
 const reverse_1 = require("./reverse");
 const importer_1 = require("./importer");
 const packets = __importStar(require("./packets"));
+const aiattack = __importStar(require("./aiattack"));
 const wordlists_1 = require("./wordlists");
 function parseTarget(raw) {
     let scheme = null;
@@ -707,6 +708,57 @@ async function runScan(opts, r, step) {
             catch (e) {
                 r.warn("Reverse engineering", `Analysis failed: ${u}`, String(e?.message ?? e).slice(0, 120));
             }
+        }
+    }
+    // ---- AI multi-planned attacking: last stage, exploits everything above ----
+    if (opts.aiAttack === false) {
+        r.info("AI multi-attack", "AI multi-planned attacking skipped", "disabled in tools/settings");
+    }
+    else if (opts.effort > 2 || isAttack) {
+        if (!opts.authorised) {
+            r.info("AI multi-attack", "AI multi-planned attacking skipped", "authorised confirmation required (Max in Auto · Attack mode)");
+        }
+        else {
+            step("AI multi-planned attacking (reading all findings, building the strike plan)");
+            const aiFrac = isAttack
+                ? Math.min(1, Math.max(0, (opts.effort - 1) / 2))
+                : Math.min(1, Math.max(0, opts.effort - 2));
+            const aiFindings = r.findings.map((f) => ({ sev: f.sev, section: f.section, title: f.title, detail: f.detail }));
+            if (isAttack && opts.importedFindings) {
+                for (const f of opts.importedFindings) {
+                    const sevText = String(f.severity).toUpperCase();
+                    const sev = sevText === "FAIL" || sevText === "WARN" || sevText === "PASS" ? sevText : "INFO";
+                    aiFindings.push({ sev, section: f.section || "Imported report", title: f.title, detail: f.detail });
+                }
+            }
+            let aiCreds = wordlists_1.CREDS_DEFAULT;
+            if (opts.credsText) {
+                const parsed = parseCredsText(opts.credsText);
+                if (parsed.length)
+                    aiCreds = parsed;
+            }
+            let aiTlsPort = null;
+            if (baseUrl && baseUrl.startsWith("https")) {
+                try {
+                    const u = new URL(baseUrl);
+                    aiTlsPort = u.port ? parseInt(u.port, 10) : 443;
+                }
+                catch {
+                    aiTlsPort = 443;
+                }
+            }
+            await aiattack.runAiAttack(r, aiFindings, {
+                host: target.host, ip, isIp: !!target.isIp,
+                openPorts: facts.openPorts.map((o) => o.port),
+                baseUrl, tlsPort: aiTlsPort,
+                loginForm: facts.discoveredLogin
+                    ? { url: facts.discoveredLogin.url, userField: facts.discoveredLogin.userField, passField: facts.discoveredLogin.passField }
+                    : null,
+                creds: aiCreds,
+                maxLoginAttempts: Math.min(opts.labLoginMax ?? 250, Math.round(40 + aiFrac * 210)),
+                subs: facts.subsFound ?? [],
+                extraCreds: [],
+            }, { maxSteps: Math.round(4 + aiFrac * 12), step });
         }
     }
     r.info("Timing", "Total scan time", `${((Date.now() - scanStartedAt) / 1000).toFixed(1)} seconds (effort ${opts.effort})`);

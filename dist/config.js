@@ -32,6 +32,7 @@ exports.DEFAULT_CONFIG = {
     activeProbes: false,
     udpScan: true,
     reverseEngineering: true,
+    aiAttack: true,
     proxyMode: "off",
     proxyUrl: "",
     scanMode: "auto",
@@ -82,7 +83,7 @@ function sanitizeConfig(raw, base = exports.DEFAULT_CONFIG) {
     }
     if (typeof r.rememberTarget === "boolean")
         out.rememberTarget = r.rememberTarget;
-    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "maxConfirmed"]) {
+    for (const k of ["whoisGeo", "tlsAudit", "deepHttp", "exposureProbes", "smartProbes", "activeProbes", "udpScan", "reverseEngineering", "aiAttack", "maxConfirmed"]) {
         if (typeof r[k] === "boolean")
             out[k] = r[k];
     }
