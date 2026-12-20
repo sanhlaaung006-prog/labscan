@@ -4,6 +4,7 @@
 // UI:   labscan --ui [--ui=PORT]     clean web interface (default port 8790)
 import { writeFileSync, readFileSync } from "node:fs";
 import { Report } from "./report";
+import { parseTargets } from "./targets";
 import { runScan, parseTarget, effortName, type ScanOptions } from "./scan";
 import { startUi } from "./ui";
 import { loadConfig } from "./config";
@@ -15,6 +16,7 @@ import { parseReportText, type ImportedFinding } from "./importer";
 import { basename } from "node:path";
 
 interface Args {
+  targetsFile?: string;
   target?: string;
   effort: number;
   authorised: boolean;
@@ -92,6 +94,7 @@ function usage(): string {
     "  --proxy-url <url>     socks5:// or http:// proxy URL for custom mode",
     "  --tor                 shortcut for --proxy-mode tor-auto",
     "  --no-reverse          skip automated RE triage of artifacts (or config)",
+    "  --targets <file>       scan many targets at once (one per line; commas work too)",
     "  --no-webexploit / --no-apitest / --no-secrethunter / --no-cloudsec / --no-payloadlab",
     "                         skip individual offensive-security modules",
     "  --analyze <file>      reverse-engineering triage of a local file, then exit",
@@ -175,6 +178,7 @@ function parseArgs(argv: string[]): Args {
       case "--proxy-mode": a.proxyMode = next(); break;
       case "--proxy-url": a.proxyUrl = next(); break;
       case "--tor": a.proxyMode = "tor-auto"; break;
+      case "--targets": a.targetsFile = next(); break;
       case "--no-webexploit": a.webexploit = false; break;
       case "--no-apitest": a.apitest = false; break;
       case "--no-secrethunter": a.secretHunter = false; break;
@@ -356,16 +360,34 @@ async function main(): Promise<void> {
   };
 
   const coolCfg = cfg.scanCooldownSec;
-  const coolNow = cooldownState(args.target, coolCfg);
-  if (coolNow.blocked && coolNow.last) {
-    console.error(`Blocked by scan memory: ${args.target} finished ${Math.max(0, Math.round((Date.now() - coolNow.last.ts) / 1000))}s ago \u2014 same-target cooldown is ${coolCfg}s (saves time/energy; set scanCooldownSec=0 in labscan.config.json to disable).`);
-    console.error(`Last run: ${describeLast(coolNow.last)}`);
+  const parsedT = parseTargets(
+    args.targetsFile ? readFileSync(args.targetsFile, "utf8") + "\n" + args.target : args.target,
+  );
+  for (const note of parsedT.notes) console.error(`▸ ${note}`);
+  for (const rej of parsedT.rejected) console.error(`▸ rejected: ${rej.raw} — ${rej.note}`);
+  if (!parsedT.targets.length) {
+    console.error("No valid targets — enter URLs, domains, IPs or CIDR ranges (comma-separated, one per line, or --targets <file>).");
     process.exit(2);
+  }
+  const multi = parsedT.targets.length > 1;
+  let worstCode = 0;
+  for (let ti = 0; ti < parsedT.targets.length; ti++) {
+  const one = parsedT.targets[ti];
+  if (multi) console.error(`\n▸ [${ti + 1}/${parsedT.targets.length}] ${one}`);
+  const coolNow = cooldownState(one, coolCfg);
+  if (coolNow.blocked && coolNow.last) {
+    if (!multi) {
+    console.error(`Blocked by scan memory: ${one} finished ${Math.max(0, Math.round((Date.now() - coolNow.last.ts) / 1000))}s ago \u2014 same-target cooldown is ${coolCfg}s (saves time/energy; set scanCooldownSec=0 in labscan.config.json to disable).`);
+    console.error(`Last run: ${describeLast(coolNow.last)}`);
+      process.exit(2);
+    }
+    console.error(`▸ skipped ${one} — cooldown`);
+    continue;
   }
 
   const t0 = Date.now();
   const r = new Report();
-  const code = await runScan(opts, r, (m) => console.error(`▸ ${m}`));
+  const code = await runScan({ ...opts, target: one }, r, (m) => console.error(`▸ ${multi ? `[${ti + 1}/${parsedT.targets.length}] ` : ""}${m}`));
 
   const color = !!process.stdout.isTTY && !process.env.NO_COLOR;
   console.log(r.toText(color));
@@ -374,7 +396,7 @@ async function main(): Promise<void> {
     console.log(r.researcherText);
   }
 
-  const t = parseTarget(args.target);
+  const t = parseTarget(one);
   const meta: Record<string, string | number | boolean> = {
     target: t.display,
     host: t.host,
@@ -385,15 +407,19 @@ async function main(): Promise<void> {
     durationSec: Math.round((Date.now() - t0) / 100) / 10,
   };
   if (args.json) {
-    writeFileSync(args.json, r.toJSON(meta));
-    console.error(`▸ JSON report: ${args.json}`);
+    const jsonPath = multi ? args.json.replace(/\.json$/i, "") + `-${ti + 1}.json` : args.json;
+    writeFileSync(jsonPath, r.toJSON(meta));
+    console.error(`▸ JSON report: ${jsonPath}`);
   }
   if (args.md) {
-    writeFileSync(args.md, r.toMarkdown(meta));
-    console.error(`▸ Markdown report: ${args.md}`);
+    const mdPath = multi ? args.md.replace(/\.md$/i, "") + `-${ti + 1}.md` : args.md;
+    writeFileSync(mdPath, r.toMarkdown(meta));
+    console.error(`▸ Markdown report: ${mdPath}`);
   }
   console.error(`▸ done in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
-  process.exit(code);
+  worstCode = Math.max(worstCode, code);
+  }
+  process.exit(worstCode);
 }
 
 main().catch((e) => {

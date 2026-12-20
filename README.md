@@ -116,6 +116,20 @@ node dist/labscan.js https://lab.local:8443 --effort 2 --json report.json
 node dist/labscan.js ctf.local --effort 3 --authorised --brute-login --creds creds.txt
 ```
 
+## Multi-target scope (real engagements have many targets)
+
+The Scan input is a **scope box**, not a single-target field:
+
+- Paste **one target per line** (or comma-separated): website URLs, domains, IPs, `host:port`,
+  and **CIDR ranges** (`10.0.0.0/28` → host list, capped at 64/CIDR and 64 targets per run,
+  /24 max block). `#` starts a comment line.
+- Every target is scanned in sequence with `[i/n]` progress labels, its own cooldown check
+  (skipped targets are noted, not fatal), its own report, and a combined run summary.
+- The UI shows a combined card plus one expandable full report per target; downloads give the
+  combined Markdown/JSON. The CLI takes comma-separated positionals or `--targets scope.txt`
+  and writes per-target `out-1.json`, `out-2.json`, … files.
+- Single-target runs behave exactly as before.
+
 ## Effort levels
 
 | Phase | L1 | L2 | L3 |

@@ -23,6 +23,7 @@ import { loadConfig, saveConfig, sanitizeConfig, configPath } from "./config";
 import * as hist from "./history";
 import { ICON_PATHS } from "./icons";
 import { buildApk, injectArtifact, INJECT_PAYLOADS } from "./apkbuilder";
+import { parseTargets } from "./targets";
 import { mkdirSync, readdirSync, writeFileSync, existsSync, statSync, createReadStream } from "node:fs";
 import { join, resolve, basename } from "node:path";
 
@@ -361,8 +362,8 @@ const HTML = `<!doctype html>
     <div class="lbl">Target</div>
     <div class="textfield" id="targetField">
       <span class="lead">${svg("search")}</span>
-      <input id="target" type="text" inputmode="url" autocomplete="off" spellcheck="false"
-             placeholder="example.com, https://lab.local or 192.168.1.5">
+      <textarea id="target" rows="2" autocomplete="off" spellcheck="false" style="width:100%;border:none;outline:none;background:transparent;font:inherit;resize:vertical;min-height:52px"
+             placeholder="Scope: one target per line &#10;https://lab.local, example.com, 10.0.0.5 or 10.0.0.0/28"></textarea>
       <button type="button" class="iconbtn" id="clearBtn" aria-label="Clear target" style="display:none">${svg("close", "ic sm")}</button>
     </div>
 
@@ -1259,6 +1260,28 @@ function aiCard(ev){
 }
 
 function renderDone(ev){
+  if (ev.multi){ renderMulti(ev); return; }
+  $("results").innerHTML = renderSingleHtml(ev);
+  $("actions").style.display = "flex";
+}
+function renderMulti(ev){
+  var h = '<div class="card"><h2>' + icon("radar", "ic sm") + " " + esc((ev.results || []).length) + " targets in scope</h2>";
+  h += '<p class="desc">Combined run — open a target below for its full report.</p><ul class="ai-actions">';
+  (ev.summary || []).forEach(function(line){ h += "<li>" + esc(line) + "</li>"; });
+  h += "</ul></div>";
+  (ev.results || []).forEach(function(r, i){
+    var name = esc(r.target || ("target " + (i + 1)));
+    var state = r.skipped ? " — skipped" : r.error ? " — failed" : "";
+    h += '<details class="card"' + (i === 0 ? " open" : "") + '><summary style="cursor:pointer;font-weight:600">' + name + state + "</summary>";
+    if (r.error) h += '<p class="desc">' + esc(r.error) + "</p>";
+    else if (r.skipped) h += '<p class="desc">' + esc(r.reason || "skipped") + "</p>";
+    else h += renderSingleHtml(r);
+    h += "</details>";
+  });
+  $("results").innerHTML = h;
+  $("actions").style.display = "flex";
+}
+function renderSingleHtml(ev){
   var html = "";
   var views = settings.resultView;
   if (views === "raw"){
@@ -1296,8 +1319,7 @@ function renderDone(ev){
       '<button type="button" class="chip-btn ripple guide-btn" data-guide="severity">' + icon("info", "ic sm") + ' Severity guide</button></div>';
     if (chips) html = '<div class="counts">' + chips + "</div>" + legend + html;
   }
-  $("results").innerHTML = html;
-  $("actions").style.display = "flex";
+  return html;
 }
 function download(name, content, type){
   var blob = new Blob([content], { type:type });
@@ -2173,20 +2195,19 @@ export function startUi(port = 8790): void {
           });
           const send = (obj: unknown) => { res.write("data: " + JSON.stringify(obj) + "\n\n"); };
           const coolSec = cfg.scanCooldownSec;
-          const cool = hist.cooldownState(String(opts.target ?? ""), coolSec);
-          if (cool.blocked && cool.last) {
-            const ago = Math.max(0, Math.round((Date.now() - cool.last.ts) / 1000));
-            send({ type: "error", message: `Blocked by scan memory: ${String(opts.target ?? "")} finished ${ago}s ago — same-target cooldown is ${coolSec}s (saves time/energy; Settings → Scan memory). Last run: ${hist.describeLast(cool.last)}` });
+          const parsed = parseTargets(String(opts.target ?? ""));
+          for (const note of parsed.notes) send({ type: "step", msg: note });
+          for (const rej of parsed.rejected) send({ type: "step", msg: `rejected: ${rej.raw} \u2014 ${rej.note}` });
+          if (!parsed.targets.length) {
+            send({ type: "error", message: "No valid targets \u2014 enter URLs, domains, IPs or CIDR ranges (one per line)." });
             res.end();
             return;
           }
+          const single = parsed.targets.length === 1;
           const pxRaw = String(opts.proxyMode ?? cfg.proxyMode);
           const pxMode = (pxRaw === "off" || pxRaw === "custom" || pxRaw === "tor-auto" ? pxRaw : cfg.proxyMode) as "off" | "custom" | "tor-auto";
-          const r = new Report();
-          try {
-            const code = await runScan(
-              {
-                target: String(opts.target ?? ""),
+          const mkOpts = (t: string) => ({
+                target: t,
                 effort,
                 authorised: !!opts.authorised,
                 bruteLogin: opts.bruteLogin === undefined ? cfg.labLoginEnabled : !!opts.bruteLogin,
@@ -2217,34 +2238,84 @@ export function startUi(port = 8790): void {
                 importedFindings: sanitizeImported(opts.importedFindings),
                 dohUrl: str(opts.dohUrl, 300, "") || cfg.dohUrl || undefined,
                 labLoginMax: (() => { const v = parseInt(String(opts.labLoginMax ?? cfg.labLoginMaxAttempts), 10); return Number.isNaN(v) ? cfg.labLoginMaxAttempts : Math.min(250, Math.max(10, v)); })(),
-              },
-              r,
-              (msg) => send({ type: "step", msg }),
-            );
-            const meta: Record<string, string | number | boolean> = {
-              target: String(opts.target ?? ""),
-              effort,
-              effortName: effortName(effort),
-              authorised: !!opts.authorised,
-              date: new Date().toISOString(),
-            };
-            send({
-              type: "done",
-              code,
-              text: r.toText(false),
-              md: r.toMarkdown(meta),
-              json: r.toJSON(meta),
-              summary: r.summary,
-              findings: r.findings,
-              counts: r.counts(),
-              analyst: r.analyst,
-              researcher: r.researcherText || "",
-              researcherEndpoint: r.researcherEndpoint || "",
-              researcherMs: r.researcherMs || 0,
-              researcherMode: r.researcherMode || "",
-              hackerCracked: r.hackerCracked,
-              hackerDetail: r.hackerDetail,
-            });
+              });
+          const results: Record<string, unknown>[] = [];
+          const combSummary: string[] = [];
+          const combCounts: Record<string, number> = { PASS: 0, WARN: 0, FAIL: 0, INFO: 0 };
+          let combText = "";
+          let combMd = "";
+          const combJson: unknown[] = [];
+          try {
+            for (let i = 0; i < parsed.targets.length; i++) {
+              const t = parsed.targets[i];
+              const prefix = single ? "" : `[${i + 1}/${parsed.targets.length}] `;
+              const cool = hist.cooldownState(t, coolSec);
+              if (cool.blocked && cool.last) {
+                const ago = Math.max(0, Math.round((Date.now() - cool.last.ts) / 1000));
+                if (single) {
+                  send({ type: "error", message: `Blocked by scan memory: ${t} finished ${ago}s ago \u2014 same-target cooldown is ${coolSec}s (saves time/energy; Settings \u2192 Scan memory). Last run: ${hist.describeLast(cool.last)}` });
+                  res.end();
+                  return;
+                }
+                send({ type: "step", msg: prefix + `skipped \u2014 scan memory cooldown (${ago}s ago)` });
+                results.push({ target: t, skipped: true, reason: `cooldown \u2014 scanned ${ago}s ago`, summary: [], findings: [], counts: {} });
+                combSummary.push(`${t}: skipped (cooldown)`);
+                continue;
+              }
+              const r = new Report();
+              try {
+                const code = await runScan(mkOpts(t), r, (msg) => send({ type: "step", msg: prefix + msg }));
+                const meta: Record<string, string | number | boolean> = {
+                  target: t,
+                  effort,
+                  effortName: effortName(effort),
+                  authorised: !!opts.authorised,
+                  date: new Date().toISOString(),
+                };
+                const ev: Record<string, unknown> = {
+                  target: t, code,
+                  text: r.toText(false),
+                  md: r.toMarkdown(meta),
+                  json: r.toJSON(meta),
+                  summary: r.summary,
+                  findings: r.findings,
+                  counts: r.counts(),
+                  analyst: r.analyst,
+                  researcher: r.researcherText || "",
+                  researcherEndpoint: r.researcherEndpoint || "",
+                  researcherMs: r.researcherMs || 0,
+                  researcherMode: r.researcherMode || "",
+                  hackerCracked: r.hackerCracked,
+                  hackerDetail: r.hackerDetail,
+                };
+                if (single) {
+                  send({ type: "done", ...ev });
+                } else {
+                  results.push(ev);
+                  const c = r.counts() as Record<string, number>;
+                  const parts = ["PASS", "WARN", "FAIL", "INFO"].filter((k) => c[k]).map((k) => `${c[k]} ${k.toLowerCase()}`);
+                  combSummary.push(`${t}: ${(r.summary && r.summary[0]) || "scanned"}${parts.length ? ` (${parts.join(", ")})` : ""}`);
+                  for (const k of ["PASS", "WARN", "FAIL", "INFO"]) combCounts[k] += c[k] || 0;
+                  combText += (combText ? "\n\n" : "") + r.toText(false);
+                  combMd += (combMd ? "\n\n---\n\n" : "") + r.toMarkdown(meta);
+                  try { combJson.push(JSON.parse(r.toJSON(meta))); } catch { /* ignore */ }
+                }
+              } catch (e) {
+                if (single) throw e;
+                results.push({ target: t, error: String((e as Error)?.message ?? e) });
+                combSummary.push(`${t}: failed (${String((e as Error)?.message ?? e)})`);
+              }
+            }
+            if (!single) {
+              send({
+                type: "done", multi: true, results,
+                summary: combSummary,
+                text: combText,
+                md: combMd,
+                json: JSON.stringify({ multi: true, targets: parsed.targets, results: combJson }, null, 2),
+                counts: combCounts,
+              });
+            }
           } catch (e) {
             send({ type: "error", message: String((e as Error)?.message ?? e) });
           }
