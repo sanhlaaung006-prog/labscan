@@ -174,3 +174,9 @@ settings isolation.
 
 ## 2026-12-20 Final: workspace cleanup per user request
 - User chose: keep toolchains only — local labscan/ working copy deleted after full push (GitHub remains source of truth: https://github.com/sanhlaaung006-prog/labscan, HEAD 3a60767 on main). /tmp smoke artifacts + fixture test server cleaned up. To resume work: `git clone https://github.com/sanhlaaung006-prog/labscan.git && cd labscan && npm install && npm run build`.
+
+## 2026-12-20 v16.4 — LabScope Mobile APK built & attached
+- Built a REAL installable Android APK running the full engine on-device: embedded Node.js 22.9 (nodejs-mobile prebuilt, arm64-v8a, sha256-pinned) + 40-line JNI shim (calls node::Start on a Java thread) + WebView UI on 127.0.0.1:8790. Full dist/ bundle (zero npm deps) in assets; extracts on first run.
+- Toolchain assembled without root/SDK: Android build-tools r34 + platform-34 zips (aapt2/d8/zipalign/apksigner), zig via pip for the aarch64 cross-compile (compile/link split + -nostdlib keeps shim's UND = node::Start, chdir, mkdir, setenv only — all bionic-safe; zig's dynamic-musl default dragged in 106 risky UND syms incl. statx/copy_file_range — avoided). javac(JDK11, -encoding UTF-8) → d8 → aapt2 link → zipalign → apksigner.
+- Verified: apksigner verify ✓ (self-signed sideload key CN=LabScope Mobile, committed apk/labscope-sideload.keystore pass "labscope" for in-place upgrades), aapt2 badging ✓ (io.labscope.mobile v16.4, minSdk 24/target 34, INTERNET, launchable MainActivity), zip entries ✓ (libnode.so 97.8MB deflated, classes.dex, 45 assets), libnode.so exports _ZN4node5StartEiPPc matching shim ✓, usesCleartextTraffic + extractNativeLibs true ✓.
+- APK 26.28MB sha256 2c33f7b5...a138 → committed to apk/ + GitHub Release mobile-v16.4 (release asset) + README 📱 download section + scripts/build-mobile-apk.sh (reproducible) + android/ sources.

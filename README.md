@@ -12,10 +12,21 @@ phases (subdomains, paths, lab login credentials).
 
 LabScope is built on a simple principle: powerful security research tooling must be **authorization-first, evidence-grounded, and honest about its limits**. Every capability — from the 13 WSTG/NIST-mapped tools to the autonomous AI kill chain — is designed for lab-authorized testing, defensive research, and education. The AI analyst grounds every claim in real findings and reports "no evidence" when it has none; mutating probes stay gated behind explicit authorization; the report layer traces evidence end to end. The goal is a single workbench that takes a security researcher from first contact to a defensible report — fast, tested, and without fabricated noise.
 
+## 📱 Mobile (Android)
+
+**[⬇️ Download LabScope Mobile APK](apk/LabScope-mobile-v16.4-arm64.apk)** — tap to install, full scanner on your phone.
+
+The APK runs the **complete LabScope engine on-device** (embedded Node.js 22.9
+via nodejs-mobile) with the full web UI — scanner, AI analyst, 13 tools,
+reports. arm64-v8a · Android 7.0+ · 26 MB. See [apk/README.md](apk/README.md)
+for install steps, checksums, and honest signing/architecture notes.
+Rebuild it from source with `bash scripts/build-mobile-apk.sh`.
+
 ## Zero-dependency core
 
 Zero runtime dependencies — Node.js built-ins only (DNS, TCP, TLS, fetch).
-Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs (phone included).
+Compiles in ~2 seconds, runs anywhere Node ≥ 18 runs — including the
+[Android APK](apk/README.md) above.
 
 ## What's new in v15 (offensive security expansion)
 
