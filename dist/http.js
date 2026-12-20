@@ -4,6 +4,8 @@ exports.isPrivateHost = isPrivateHost;
 exports.fetchChain = fetchChain;
 exports.httpAudit = httpAudit;
 exports.tlsAudit = tlsAudit;
+exports.exposureProbes = exposureProbes;
+exports.smartProbes = smartProbes;
 const net_1 = require("./net");
 const UA = "LabScope/1.0 (+authorised lab scanner)";
 async function fetchT(url, init = {}, ms = 10000) {
@@ -309,4 +311,100 @@ async function tlsAudit(r, host, port) {
 }
 function trim(s, max) {
     return s.length > max ? s.slice(0, max) + "..." : s;
+}
+// ---------------- multi-step probes (effort >= 2) ----------------
+async function fetchBody(url, ms = 8000) {
+    try {
+        const res = await fetchT(url, {}, ms);
+        const status = res.status;
+        const contentType = res.headers.get("content-type") ?? "";
+        const text = (await res.text().catch(() => "")).slice(0, 120000);
+        return { status, contentType, text };
+    }
+    catch {
+        return null;
+    }
+}
+/**
+ * Content-verified exposure probes: a 200 alone proves nothing (soft-404s),
+ * so each sensitive file is only flagged when its *content* matches.
+ */
+async function exposureProbes(r, baseUrl) {
+    const S = "Exposure";
+    const probes = [
+        { path: "/.git/HEAD", label: ".git directory (HEAD is a ref)", ok: (t) => /^ref:\s/i.test(t.trim()) },
+        { path: "/.env", label: "environment file readable", ok: (t) => /^[A-Z0-9_]+=.*$/m.test(t) },
+        { path: "/.env.production", label: "production environment file readable", ok: (t) => /^[A-Z0-9_]+=.*$/m.test(t) },
+        { path: "/wp-config.php.bak", label: "WordPress config backup readable", ok: (t) => /db_password|DB_PASSWORD|<\?php/i.test(t) },
+        { path: "/backup.sql", label: "SQL backup readable", ok: (t) => /CREATE TABLE|INSERT INTO/i.test(t) },
+        { path: "/id_rsa", label: "private SSH key readable", ok: (t) => /BEGIN .*PRIVATE KEY/.test(t) },
+        { path: "/docker-compose.yml", label: "docker-compose file readable", ok: (t) => /(^|\n)services:/.test(t) && /image:/.test(t) },
+    ];
+    for (const pr of probes) {
+        const got = await fetchBody(baseUrl.replace(/\/+$/, "") + pr.path);
+        if (!got)
+            continue;
+        if (got.status === 200 && pr.ok(got.text)) {
+            r.fail(S, `Exposed: ${pr.path}`, `${pr.label} — content verified`);
+        }
+        else if (got.status === 200) {
+            r.info(S, `${pr.path} -> 200`, "content not recognised as sensitive");
+        }
+        else {
+            r.info(S, `${pr.path} -> ${got.status}`, "");
+        }
+    }
+}
+/**
+ * Smart follow-up probes: always-on well-known endpoints (verified by
+ * content), plus chains triggered by what fingerprinting found earlier —
+ * e.g. WordPress -> REST API -> username enumeration check.
+ */
+async function smartProbes(r, baseUrl) {
+    const S = "Follow-up probes";
+    const base = baseUrl.replace(/\/+$/, "");
+    const fpText = r.findings
+        .filter((f) => f.section === "Fingerprint")
+        .map((f) => `${f.title} ${f.detail}`)
+        .join(" ")
+        .toLowerCase();
+    async function probe(path, title, hit, detail) {
+        const got = await fetchBody(base + path);
+        if (!got)
+            return false;
+        const sev = hit(got);
+        if (!sev)
+            return false;
+        r.add(sev, S, title, `${detail} (${base}${path})`);
+        return true;
+    }
+    // WordPress chain (triggered by fingerprint)
+    if (fpText.includes("wordpress")) {
+        await probe("/wp-login.php", "WordPress login page present", (g) => (g.status === 200 ? "INFO" : null), "login form reachable");
+        await probe("/xmlrpc.php", "WordPress XML-RPC enabled", (g) => (/xml-rpc server accepts post/i.test(g.text) ? "WARN" : null), "XML-RPC accepts POST requests");
+        const api = await probe("/wp-json/", "WordPress REST API reachable", (g) => (g.status === 200 && /wp-json|namespaces/i.test(g.text) ? "WARN" : null), "REST API index public");
+        if (api) {
+            await probe("/wp-json/wp/v2/users", "REST API exposes usernames", (g) => (g.status === 200 && /"slug"\s*:/.test(g.text) ? "WARN" : null), "user enumeration via /wp-json/wp/v2/users");
+        }
+    }
+    if (fpText.includes("drupal")) {
+        await probe("/core/CHANGELOG.txt", "Drupal core version file", (g) => (g.status === 200 ? "INFO" : null), "version disclosure");
+    }
+    if (fpText.includes("laravel")) {
+        await probe("/_ignition/health-check", "Laravel Ignition reachable", (g) => (g.status === 200 ? "INFO" : null), "debug tooling present; ensure APP_DEBUG is off in production");
+        await probe("/telescope", "Laravel Telescope dashboard", (g) => (g.status === 200 && !/404/i.test(g.text.slice(0, 200)) ? "WARN" : null), "debug dashboard reachable");
+    }
+    // Always-on, content-verified well-known endpoints
+    await probe("/.well-known/security.txt", "security.txt present", (g) => (g.status === 200 && /contact:|expires:|policy:/i.test(g.text) ? "INFO" : null), "responsible-disclosure contact published");
+    await probe("/openapi.json", "OpenAPI document exposed", (g) => (g.status === 200 && /"(openapi|swagger)"\s*:/.test(g.text) ? "WARN" : null), "API schema publicly readable");
+    await probe("/v3/api-docs", "Spring API docs exposed", (g) => (g.status === 200 && /"(openapi|swagger)"\s*:/.test(g.text) ? "WARN" : null), "API schema publicly readable");
+    await probe("/actuator/health", "Spring Actuator health exposed", (g) => (g.status === 200 && /"status"\s*:\s*"UP"/i.test(g.text) ? "WARN" : null), "check /actuator/env, /actuator/mappings and /actuator/heapdump are NOT public");
+    await probe("/graphql", "GraphQL endpoint likely present", (g) => {
+        if (g.status === 400 && /graphql|query|variables/i.test(g.text))
+            return "INFO";
+        if (g.status === 200 && /graphql/i.test(g.text) && !/<!doctype html/i.test(g.text.slice(0, 512)))
+            return "INFO";
+        return null;
+    }, "GraphQL endpoint responded; check introspection is disabled in production");
+    r.info(S, "Smart follow-up probes done", "only content-verified hits are listed above");
 }

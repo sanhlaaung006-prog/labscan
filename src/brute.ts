@@ -99,7 +99,10 @@ export async function brutePaths(
 export const SENSITIVE_PATH_HINTS = [
   ".git/", ".env", "wp-config", ".bak", "backup", "credentials", "id_rsa", "id_dsa",
   ".aws/", "config.php", "settings.json", "secrets", "private.key", "server.key", "heapdump",
-  "phpinfo", "actuator/env", ".npmrc",
+  "phpinfo", "actuator/env", ".npmrc", ".gitignore", ".ssh", "authorized_keys", "id_ed25519",
+  "terraform", "kubeconfig", "package.json", "composer", "actuator", "swagger", "openapi",
+  "wp-json", "xmlrpc", "php.ini", "database.yml", "application.yml", "application.properties",
+  ".sql", ".zip", ".tar.gz", ".pfx", ".p12", "private.pem", "BEGIN",
 ];
 
 // ---------------- login brute (lab only, bounded) ----------------
@@ -143,4 +146,127 @@ export async function bruteLogin(
     if (opts.delayMs > 0) await new Promise((res2) => setTimeout(res2, opts.delayMs));
   }
   return { found: null, tried };
+}
+
+// ---------------- multi-step follow-ups ----------------
+
+async function fetchTextCapped(url: string, ms = 6000, cap = 65536): Promise<{ status: number; finalUrl: string; server: string; contentType: string; text: string } | null> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const res = await fetch(url, { headers: { "user-agent": UA }, signal: ctl.signal });
+    const server = res.headers.get("server") ?? "";
+    const contentType = res.headers.get("content-type") ?? "";
+    const finalUrl = res.url || url;
+    const status = res.status;
+    let text = "";
+    try {
+      const reader = res.body?.getReader();
+      if (reader) {
+        const dec = new TextDecoder();
+        while (text.length < cap) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          text += dec.decode(value, { stream: true });
+          if (text.length >= cap) { try { await reader.cancel(); } catch { /* ignore */ } break; }
+        }
+      } else {
+        text = (await res.text().catch(() => "")).slice(0, cap);
+      }
+    } catch { /* partial text is fine */ }
+    return { status, finalUrl, server, contentType, text: text.slice(0, cap) };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+function inputAttrs(tag: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of tag.matchAll(/([a-zA-Z-]+)\s*=\s*"([^"]*)"|([a-zA-Z-]+)\s*=\s*'([^']*)'/g)) {
+    const key = (m[1] ?? m[3] ?? "").toLowerCase();
+    const val = m[2] ?? m[4] ?? "";
+    if (key) out[key] = val;
+  }
+  return out;
+}
+
+/**
+ * Multi-step: locate a login form (preferred URL first, then common login
+ * paths) and learn its real field names + POST target from the HTML, so the
+ * lab-login test uses the form as it actually is. Payloads are the
+ * LOGIN_PATHS locations plus the page's own form fields.
+ */
+export interface LoginFormFound { url: string; userField: string; passField: string; }
+
+export async function discoverLoginForm(
+  baseUrl: string,
+  preferredUrl?: string | null,
+  extraPaths: string[] = [],
+): Promise<LoginFormFound | null> {
+  const candidates: string[] = [];
+  const add = (u: string) => { if (u && !candidates.includes(u)) candidates.push(u); };
+  if (preferredUrl) add(preferredUrl);
+  for (const lp of extraPaths) add(baseUrl.replace(/\/+$/, "") + lp);
+  for (const u of candidates) {
+    const page = await fetchTextCapped(u, 6000, 200000);
+    if (!page || page.status >= 500) continue;
+    const html = page.text;
+    for (const formMatch of html.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+      const formAttrs = inputAttrs(formMatch[1]);
+      const inner = formMatch[2];
+      const inputs = [...inner.matchAll(/<input\b[^>]*>/gi)].map((m) => inputAttrs(m[0]));
+      const pass = inputs.find((i) => (i.type ?? "").toLowerCase() === "password" && i.name);
+      if (!pass) continue;
+      const textInputs = inputs.filter((i) => {
+        const ty = (i.type ?? "text").toLowerCase();
+        return i.name && ty !== "password" && ty !== "submit" && ty !== "button" && ty !== "hidden" && ty !== "checkbox" && ty !== "radio";
+      });
+      const user =
+        textInputs.find((i) => /user|email|login|account|name/i.test(i.name)) ??
+        textInputs.find((i) => /email|text/i.test((i.type ?? "text").toLowerCase())) ??
+        textInputs[0];
+      let url = page.finalUrl;
+      try { url = new URL(formAttrs.action || page.finalUrl, page.finalUrl).toString(); } catch { /* keep page url */ }
+      return { url, userField: user?.name ?? "username", passField: pass.name };
+    }
+  }
+  return null;
+}
+
+/** Multi-step: re-fetch path hits and inspect content for sensitive material. */
+export interface VerifiedPath extends PathHit { note: string; }
+
+export async function verifyPaths(base: string, hits: PathHit[], cap = 25): Promise<VerifiedPath[]> {
+  const top = hits.slice(0, cap);
+  const rest = hits.slice(cap).map((h) => ({ ...h, note: "" }));
+  const verified = await mapLimit(top, 5, async (h): Promise<VerifiedPath> => {
+    if (h.status !== 200) return { ...h, note: "" };
+    const page = await fetchTextCapped(base.replace(/\/+$/, "") + h.path, 6000, 65536);
+    if (!page) return { ...h, note: "" };
+    const m = page.text.match(/(password|passwd|api[_-]?key|secret|access[_-]?key|private key|BEGIN [A-Z ]*PRIVATE KEY|connection string|stack trace|Traceback \(most recent call last\)|debug mode)/i);
+    const note = m ? `content looks sensitive (matched "${m[1]}", ${page.contentType || "unknown type"})` : "";
+    return { ...h, note };
+  });
+  return [...verified, ...rest];
+}
+
+/** Multi-step: probe web service on each discovered subdomain. */
+export interface SubFollow { host: string; url: string; status: number; title: string; server: string; }
+
+export async function followUpSubdomains(hosts: string[], cap = 20): Promise<SubFollow[]> {
+  const results = await mapLimit(hosts.slice(0, cap), 5, async (host): Promise<SubFollow | null> => {
+    for (const scheme of ["https", "http"]) {
+      const url = `${scheme}://${host}/`;
+      const page = await fetchTextCapped(url, 6000, 65536);
+      if (page && page.status < 500) {
+        const tm = page.text.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+        const title = tm ? tm[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 80) : "";
+        return { host, url: page.finalUrl, status: page.status, title, server: page.server };
+      }
+    }
+    return null;
+  });
+  return results.filter((r): r is SubFollow => r !== null);
 }

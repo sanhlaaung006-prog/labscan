@@ -139,3 +139,50 @@ Settings save to **`labscan.config.json`** in the working directory
 Edit the file by hand, use the Settings page, or Export/Import JSON.
 CLI equivalents: `--no-subdomains`, `--no-paths` (explicit flags win over
 the config file).
+
+## Design lock
+
+The Android 15 / Material You UI design is **locked** (2026-12-20): layout,
+CSS, colours and components must not be altered without explicit approval.
+New features reuse the existing components exactly as they are — functional
+changes only.
+
+## Payloads & multi-step tools
+
+Payload lists (deduplicated, in `src/wordlists.ts`):
+
+- **247 subdomains**, **304 paths**, **73 lab/default credential pairs**,
+  **17 common login-form locations**.
+- Sensitive-content hints (keys, tokens, backups, terraform/kube state,
+  .git/.env variants, framework debug endpoints…) used to classify hits.
+
+Multi-step chains (each step feeds the next, effort-gated as before):
+
+1. **Content-verified exposure probes** (effort ≥ 2) — `.git/HEAD`, `.env`,
+   `wp-config.php.bak`, `backup.sql`, `id_rsa`, `docker-compose.yml` are
+   only flagged when the *content* matches, not on a bare 200.
+2. **Smart follow-up probes** (effort ≥ 2) — fingerprint → targeted chains,
+   e.g. WordPress → wp-json → username-enumeration check; plus always-on
+   content-verified checks for security.txt, OpenAPI/Swagger docs, Spring
+   Actuator health and GraphQL.
+3. **Subdomain follow-up** (Max) — every discovered subdomain (up to 20)
+   is probed over HTTP/HTTPS; status, page title and server are reported.
+4. **Path verification** (Max) — interesting path hits are re-fetched and
+   their content checked for sensitive material before classification.
+5. **Login-form discovery** (Max, lab logins) — the login form is located
+   automatically (configured URL first, then the 17 common locations) and
+   its real field names + POST target are learned from the HTML.
+
+## Lab logins live in Settings/config
+
+Lab-login testing exists because "default password still on a lab system"
+is a real finding only a credential check can prove — but it is configured
+in **Settings**, not on the Scan screen. Enabled at Max only, with the
+authorised switch on, bounded (≤250 tries) and throttled.
+
+Config keys: `labLoginEnabled`, `labLoginCreds` (user:pass lines; blank =
+built-in 73-pair list), `labLoginUrl` (blank = auto-discover),
+`labLoginUserField`, `labLoginPassField`. The old `bruteLoginDefault` key
+is still accepted as an alias for `labLoginEnabled`. CLI: `--brute-login`
+forces on, `--no-brute-login` forces off, `--creds` overrides the config
+credentials.

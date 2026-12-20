@@ -1,4 +1,7 @@
 // LabScope web UI — Android 15 / Material You (Material Design 3) design.
+// DESIGN LOCKED (2026-12-20): do not change the visual design (layout, CSS,
+// colours, components) without explicit user approval. Functional changes
+// only, reusing existing Material You components as-is.
 //
 // Design system based on Google's open-source Material Design 3
 // specification and tokens (google/material-web, material-color-utilities,
@@ -292,31 +295,6 @@ const HTML = `<!doctype html>
         <div class="rsub">You own it, or have written permission. Required for Max brute-force checks.</div></div>
         <span class="rsp"><button type="button" class="switch" id="authSwitch" role="switch" aria-checked="false" aria-label="Authorised to test this target"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
-      <div class="row" id="bruteRow" style="display:none">
-        <span class="ric">${svg("key")}</span>
-        <div><div class="rtitle">Try lab logins</div>
-        <div class="rsub">Bounded, throttled default-credential test on the login form (Max only).</div></div>
-        <span class="rsp"><button type="button" class="switch" id="bruteSwitch" role="switch" aria-checked="false" aria-label="Try lab logins"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
-      </div>
-      <div id="advWrap" style="display:none">
-        <button type="button" class="expandbtn" id="advToggle" aria-expanded="false">
-          <span style="color:var(--primary);display:inline-flex">${svg("tune", "ic sm")}</span> Advanced login options ${svg("expand_more")}
-        </button>
-        <div class="adv-body" id="advBody" style="display:none">
-          <div class="field-lbl">Login URL (optional — defaults to target /login)</div>
-          <div class="textfield small-field"><span class="lead">${svg("login", "ic sm")}</span>
-            <input id="loginUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://lab.local/login"></div>
-          <div class="field-grid">
-            <div><div class="field-lbl">Username field</div>
-              <div class="textfield small-field"><input id="userField" type="text" value="username" autocomplete="off" spellcheck="false"></div></div>
-            <div><div class="field-lbl">Password field</div>
-              <div class="textfield small-field"><input id="passField" type="text" value="password" autocomplete="off" spellcheck="false"></div></div>
-          </div>
-          <div class="field-lbl">Lab credentials (optional, one per line: user:password)</div>
-          <textarea class="creds" id="creds" rows="4" placeholder="admin:labpass123"></textarea>
-          <p class="support">Blank = built-in default/lab credential list. Use only on your own lab systems.</p>
-        </div>
-      </div>
     </div>
 
     <div class="progress-wrap" id="progressWrap">
@@ -399,12 +377,29 @@ const HTML = `<!doctype html>
         <div class="rsub">Max effort: probe 195 paths for exposed files and admin pages.</div></div>
         <span class="rsp"><button type="button" class="switch" id="setPathsSwitch" role="switch" aria-checked="true" aria-label="Path discovery"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
-      <div class="row">
-        <span class="ric">${svg("key")}</span>
-        <div><div class="rtitle">Try lab logins by default</div>
-        <div class="rsub">Max effort: pre-tick the lab-login test. Authorisation is still required.</div></div>
-        <span class="rsp"><button type="button" class="switch" id="setLoginSwitch" role="switch" aria-checked="false" aria-label="Try lab logins by default"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
+    </div>
+
+    <div class="card">
+      <h2><span class="hic">${svg("key")}</span> Lab logins</h2>
+      <p class="desc">Optional Max-effort test of known lab/default credentials — necessary to catch a “default password still on” in your own lab. Runs only with the authorised switch on the Scan screen, is bounded and throttled, and the login form is auto-discovered. Saved in this device’s config file.</p>
+      <div class="row first" style="margin-top:6px">
+        <span class="ric">${svg("login")}</span>
+        <div><div class="rtitle">Enable lab login test</div>
+        <div class="rsub">Max effort: try the credentials below (blank = built-in lab list).</div></div>
+        <span class="rsp"><button type="button" class="switch" id="setLoginSwitch" role="switch" aria-checked="false" aria-label="Enable lab login test"><span class="knob">${svg("check", "ic on-ic")}${svg("close", "ic off-ic")}</span></button></span>
       </div>
+      <div class="field-lbl">Login URL (optional — blank auto-discovers /login etc.)</div>
+      <div class="textfield small-field"><span class="lead">${svg("login", "ic sm")}</span>
+        <input id="setLoginUrl" type="text" inputmode="url" autocomplete="off" spellcheck="false" placeholder="https://lab.local/login"></div>
+      <div class="field-grid">
+        <div><div class="field-lbl">Username field</div>
+          <div class="textfield small-field"><input id="setLoginUserField" type="text" autocomplete="off" spellcheck="false" placeholder="username"></div></div>
+        <div><div class="field-lbl">Password field</div>
+          <div class="textfield small-field"><input id="setLoginPassField" type="text" autocomplete="off" spellcheck="false" placeholder="password"></div></div>
+      </div>
+      <div class="field-lbl">Lab credentials (one per line: user:password — blank uses the built-in list)</div>
+      <textarea class="creds" id="setLoginCreds" rows="4" placeholder="admin:labpass123"></textarea>
+      <p class="support">Auto-discovery reads the form’s real field names and POST target, so the fields above are only a fallback. Stored only in this device’s config file — use lab credentials only.</p>
     </div>
 
     <div class="card">
@@ -465,7 +460,8 @@ function storeSet(k,v){ try { if (v == null) localStorage.removeItem(k); else lo
 
 /* ---------- settings ---------- */
 var DEFAULTS = { theme:"system", seed:"#6750A4", defaultEffort:2, timeoutMs:900,
-  subdomains:true, paths:true, bruteLoginDefault:false, rememberTarget:true, resultView:"both" };
+  subdomains:true, paths:true, labLoginEnabled:false, labLoginCreds:"", labLoginUrl:"",
+  labLoginUserField:"username", labLoginPassField:"password", rememberTarget:true, resultView:"both" };
 function sanitize(raw, base){
   var o = {}; var k;
   for (k in DEFAULTS) o[k] = base[k];
@@ -476,7 +472,12 @@ function sanitize(raw, base){
   var t = parseInt(raw.timeoutMs, 10); if (!isNaN(t)) o.timeoutMs = Math.min(5000, Math.max(200, t));
   if (typeof raw.subdomains === "boolean") o.subdomains = raw.subdomains;
   if (typeof raw.paths === "boolean") o.paths = raw.paths;
-  if (typeof raw.bruteLoginDefault === "boolean") o.bruteLoginDefault = raw.bruteLoginDefault;
+  if (typeof raw.labLoginEnabled === "boolean") o.labLoginEnabled = raw.labLoginEnabled;
+  else if (typeof raw.bruteLoginDefault === "boolean") o.labLoginEnabled = raw.bruteLoginDefault;
+  if (typeof raw.labLoginCreds === "string") o.labLoginCreds = raw.labLoginCreds.slice(0,20000);
+  if (typeof raw.labLoginUrl === "string") o.labLoginUrl = raw.labLoginUrl.trim().slice(0,400);
+  if (typeof raw.labLoginUserField === "string" && raw.labLoginUserField.trim()) o.labLoginUserField = raw.labLoginUserField.trim().slice(0,80);
+  if (typeof raw.labLoginPassField === "string" && raw.labLoginPassField.trim()) o.labLoginPassField = raw.labLoginPassField.trim().slice(0,80);
   if (typeof raw.rememberTarget === "boolean") o.rememberTarget = raw.rememberTarget;
   if (raw.resultView === "both" || raw.resultView === "summary" || raw.resultView === "raw") o.resultView = raw.resultView;
   return o;
@@ -587,29 +588,13 @@ var state = { effort: settings.defaultEffort, scanning:false, done:null };
 var EFFORT_DESC = {
   1:"Lite · Fast recon — DNS, top ports, HTTP/TLS — explained in plain words.",
   2:"Medium · Deeper recon with the full port scan and TLS audit.",
-  3:"Max · Recon + vulnerability tests + brute force. Authorised targets only."
+  3:"Max · Recon + vulnerability tests + brute force. Lab logins are configured in Settings; authorised targets only."
 };
 function updateEffortUI(){
   $("effortDesc").textContent = EFFORT_DESC[state.effort] || "";
-  var max = state.effort === 3;
-  $("bruteRow").style.display = max ? "" : "none";
-  if (!max){ paintSwitch($("bruteSwitch"), false); $("advWrap").style.display = "none"; $("advBody").style.display = "none"; $("advToggle").classList.remove("open"); }
-  else if (settings.bruteLoginDefault) setBruteLogin(true);
-}
-function setBruteLogin(on){
-  paintSwitch($("bruteSwitch"), on);
-  $("advWrap").style.display = on ? "" : "none";
-  if (!on){ $("advBody").style.display = "none"; $("advToggle").classList.remove("open"); $("advToggle").setAttribute("aria-expanded","false"); }
 }
 bindSeg("effortSeg", function(v){ state.effort = parseInt(v,10); updateEffortUI(); });
 bindSwitch("authSwitch", function(on){ if (on) $("authRow").classList.remove("attention"); });
-bindSwitch("bruteSwitch", function(on){ setBruteLogin(on); });
-$("advToggle").addEventListener("click", function(){
-  var body = $("advBody"), open = body.style.display !== "none";
-  body.style.display = open ? "none" : "";
-  this.classList.toggle("open", !open);
-  this.setAttribute("aria-expanded", open ? "false" : "true");
-});
 $("target").addEventListener("input", function(){ $("clearBtn").style.display = this.value ? "" : "none"; });
 $("clearBtn").addEventListener("click", function(){ $("target").value = ""; $("clearBtn").style.display = "none"; $("target").focus(); });
 $("target").addEventListener("keydown", function(e){ if (e.key === "Enter") startScan(); });
@@ -661,11 +646,11 @@ function startScan(){
   addStep("starting");
   var payload = {
     target: target, effort: state.effort, authorised: authorised,
-    bruteLogin: state.effort === 3 && isOn($("bruteSwitch")),
-    credsText: $("creds").value,
-    loginUrl: $("loginUrl").value.trim(),
-    userField: $("userField").value.trim() || "username",
-    passField: $("passField").value.trim() || "password",
+    bruteLogin: state.effort === 3 && settings.labLoginEnabled,
+    credsText: settings.labLoginCreds,
+    loginUrl: settings.labLoginUrl,
+    userField: settings.labLoginUserField,
+    passField: settings.labLoginPassField,
     timeoutMs: settings.timeoutMs, subdomains: settings.subdomains, paths: settings.paths,
     resultView: settings.resultView
   };
@@ -759,13 +744,18 @@ $("mdBtn").addEventListener("click", function(){ if (state.done){ download("labs
 $("jsonBtn").addEventListener("click", function(){ if (state.done){ download("labscan-report.json", state.done.json || "", "application/json"); snack("JSON report downloaded."); } });
 
 /* ---------- settings bindings ---------- */
+function setVal(id, val){ var el = $(id); if (el && document.activeElement !== el && el.value !== val) el.value = val; }
 function applySettingsUI(){
   paintSeg("themeSeg", settings.theme);
   paintSeg("defaultEffortSeg", settings.defaultEffort);
   paintSeg("resultViewSeg", settings.resultView);
   paintSwitch($("setSubSwitch"), settings.subdomains);
   paintSwitch($("setPathsSwitch"), settings.paths);
-  paintSwitch($("setLoginSwitch"), settings.bruteLoginDefault);
+  paintSwitch($("setLoginSwitch"), settings.labLoginEnabled);
+  setVal("setLoginUrl", settings.labLoginUrl);
+  setVal("setLoginUserField", settings.labLoginUserField);
+  setVal("setLoginPassField", settings.labLoginPassField);
+  setVal("setLoginCreds", settings.labLoginCreds);
   paintSwitch($("setRememberSwitch"), settings.rememberTarget);
   var range = $("timeoutRange");
   range.value = settings.timeoutMs;
@@ -800,10 +790,11 @@ $("timeoutRange").addEventListener("input", function(){
 });
 bindSwitch("setSubSwitch", function(on){ settings.subdomains = on; saveSettings(); });
 bindSwitch("setPathsSwitch", function(on){ settings.paths = on; saveSettings(); });
-bindSwitch("setLoginSwitch", function(on){
-  settings.bruteLoginDefault = on; saveSettings();
-  if (state.effort === 3) setBruteLogin(on);
-});
+bindSwitch("setLoginSwitch", function(on){ settings.labLoginEnabled = on; saveSettings(); });
+$("setLoginUrl").addEventListener("input", function(){ settings.labLoginUrl = this.value.trim(); saveSettings(); });
+$("setLoginUserField").addEventListener("input", function(){ var v = this.value.trim(); if (v) settings.labLoginUserField = v; saveSettings(); });
+$("setLoginPassField").addEventListener("input", function(){ var v = this.value.trim(); if (v) settings.labLoginPassField = v; saveSettings(); });
+$("setLoginCreds").addEventListener("input", function(){ settings.labLoginCreds = this.value; saveSettings(); });
 bindSwitch("setRememberSwitch", function(on){
   settings.rememberTarget = on; saveSettings();
   if (!on) storeSet("labscan-last-target", null);
@@ -965,11 +956,11 @@ export function startUi(port = 8790): void {
                 target: String(opts.target ?? ""),
                 effort,
                 authorised: !!opts.authorised,
-                bruteLogin: !!opts.bruteLogin,
-                credsText: opts.credsText ? String(opts.credsText) : undefined,
-                loginUrl: str(opts.loginUrl, 400, "") || undefined,
-                userField: str(opts.userField, 80, "username"),
-                passField: str(opts.passField, 80, "password"),
+                bruteLogin: opts.bruteLogin === undefined ? cfg.labLoginEnabled : !!opts.bruteLogin,
+                credsText: opts.credsText ? String(opts.credsText) : cfg.labLoginCreds || undefined,
+                loginUrl: str(opts.loginUrl, 400, "") || cfg.labLoginUrl || undefined,
+                userField: str(opts.userField, 80, "") || cfg.labLoginUserField,
+                passField: str(opts.passField, 80, "") || cfg.labLoginPassField,
                 timeoutMs,
                 subdomains: opts.subdomains === undefined ? cfg.subdomains : !!opts.subdomains,
                 paths: opts.paths === undefined ? cfg.paths : !!opts.paths,

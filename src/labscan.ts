@@ -41,7 +41,8 @@ function usage(): string {
     "                        (required for brute-force phases at effort 3)",
     "  --brute-login         also try default/lab credentials on the login form",
     "                        (bounded, throttled; needs --authorised)",
-    "  --creds <file>        user:pass per line for --brute-login",
+    "  --no-brute-login      don't run the lab-login test even if config enables it",
+    "  --creds <file>        user:pass per line for --brute-login (else config labLoginCreds)",
     "  --login-url <url>     login form URL (default: <target>/login)",
     "  --user-field <name>   login form username field [username]",
     "  --pass-field <name>   login form password field [password]",
@@ -65,8 +66,8 @@ function usage(): string {
 function parseArgs(argv: string[]): Args {
   const cfg = loadConfig(); // file defaults; explicit flags below override
   const a: Args = {
-    effort: cfg.defaultEffort, authorised: false, bruteLogin: cfg.bruteLoginDefault,
-    userField: "username", passField: "password", timeoutMs: cfg.timeoutMs,
+    effort: cfg.defaultEffort, authorised: false, bruteLogin: cfg.labLoginEnabled,
+    userField: cfg.labLoginUserField, passField: cfg.labLoginPassField, timeoutMs: cfg.timeoutMs,
     subdomains: cfg.subdomains, paths: cfg.paths,
     ui: false, uiPort: 8790,
   };
@@ -78,6 +79,7 @@ function parseArgs(argv: string[]): Args {
       case "--effort": a.effort = Math.min(3, Math.max(1, parseInt(next(), 10) || 2)); break;
       case "--authorised": case "--authorized": a.authorised = true; break;
       case "--brute-login": a.bruteLogin = true; break;
+      case "--no-brute-login": a.bruteLogin = false; break;
       case "--creds": a.credsFile = next(); break;
       case "--login-url": a.loginUrl = next(); break;
       case "--user-field": a.userField = next(); break;
@@ -124,7 +126,8 @@ async function main(): Promise<void> {
     process.exit(2);
   }
 
-  let credsText: string | undefined;
+  const cfg = loadConfig();
+  let credsText: string | undefined = cfg.labLoginCreds || undefined;
   if (args.credsFile) {
     try {
       credsText = readFileSync(args.credsFile, "utf8");
@@ -140,7 +143,7 @@ async function main(): Promise<void> {
     authorised: args.authorised,
     bruteLogin: args.bruteLogin,
     credsText,
-    loginUrl: args.loginUrl,
+    loginUrl: args.loginUrl || cfg.labLoginUrl || undefined,
     userField: args.userField,
     passField: args.passField,
     timeoutMs: args.timeoutMs,

@@ -24,7 +24,8 @@ function usage() {
         "                        (required for brute-force phases at effort 3)",
         "  --brute-login         also try default/lab credentials on the login form",
         "                        (bounded, throttled; needs --authorised)",
-        "  --creds <file>        user:pass per line for --brute-login",
+        "  --no-brute-login      don't run the lab-login test even if config enables it",
+        "  --creds <file>        user:pass per line for --brute-login (else config labLoginCreds)",
         "  --login-url <url>     login form URL (default: <target>/login)",
         "  --user-field <name>   login form username field [username]",
         "  --pass-field <name>   login form password field [password]",
@@ -47,8 +48,8 @@ function usage() {
 function parseArgs(argv) {
     const cfg = (0, config_1.loadConfig)(); // file defaults; explicit flags below override
     const a = {
-        effort: cfg.defaultEffort, authorised: false, bruteLogin: cfg.bruteLoginDefault,
-        userField: "username", passField: "password", timeoutMs: cfg.timeoutMs,
+        effort: cfg.defaultEffort, authorised: false, bruteLogin: cfg.labLoginEnabled,
+        userField: cfg.labLoginUserField, passField: cfg.labLoginPassField, timeoutMs: cfg.timeoutMs,
         subdomains: cfg.subdomains, paths: cfg.paths,
         ui: false, uiPort: 8790,
     };
@@ -70,6 +71,9 @@ function parseArgs(argv) {
                 break;
             case "--brute-login":
                 a.bruteLogin = true;
+                break;
+            case "--no-brute-login":
+                a.bruteLogin = false;
                 break;
             case "--creds":
                 a.credsFile = next();
@@ -142,7 +146,8 @@ async function main() {
         console.error(usage());
         process.exit(2);
     }
-    let credsText;
+    const cfg = (0, config_1.loadConfig)();
+    let credsText = cfg.labLoginCreds || undefined;
     if (args.credsFile) {
         try {
             credsText = (0, node_fs_1.readFileSync)(args.credsFile, "utf8");
@@ -158,7 +163,7 @@ async function main() {
         authorised: args.authorised,
         bruteLogin: args.bruteLogin,
         credsText,
-        loginUrl: args.loginUrl,
+        loginUrl: args.loginUrl || cfg.labLoginUrl || undefined,
         userField: args.userField,
         passField: args.passField,
         timeoutMs: args.timeoutMs,

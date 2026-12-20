@@ -15,7 +15,11 @@ export interface LabConfig {
   timeoutMs: number; // per-connection probe timeout
   subdomains: boolean; // Max: subdomain brute force
   paths: boolean; // Max: path discovery
-  bruteLoginDefault: boolean; // Max: pre-tick "try lab logins"
+  labLoginEnabled: boolean; // Max: run the lab-login test (Settings)
+  labLoginCreds: string; // optional user:pass lines; blank = built-in list
+  labLoginUrl: string; // optional login form URL; blank = auto-discover
+  labLoginUserField: string; // form username field (auto-discovered if possible)
+  labLoginPassField: string; // form password field
   rememberTarget: boolean; // UI: restore last scanned target
   resultView: ResultView; // UI: how results are shown first
 }
@@ -27,7 +31,11 @@ export const DEFAULT_CONFIG: LabConfig = {
   timeoutMs: 900,
   subdomains: true,
   paths: true,
-  bruteLoginDefault: false,
+  labLoginEnabled: false,
+  labLoginCreds: "",
+  labLoginUrl: "",
+  labLoginUserField: "username",
+  labLoginPassField: "password",
   rememberTarget: true,
   resultView: "both",
 };
@@ -51,7 +59,18 @@ export function sanitizeConfig(raw: unknown, base: LabConfig = DEFAULT_CONFIG): 
   if (!Number.isNaN(to)) out.timeoutMs = Math.min(5000, Math.max(200, to));
   if (typeof r.subdomains === "boolean") out.subdomains = r.subdomains;
   if (typeof r.paths === "boolean") out.paths = r.paths;
-  if (typeof r.bruteLoginDefault === "boolean") out.bruteLoginDefault = r.bruteLoginDefault;
+  // Lab-login settings (relocated from the Scan screen into Settings/config).
+  // `bruteLoginDefault` is the old key name, still accepted as an alias.
+  if (typeof r.labLoginEnabled === "boolean") out.labLoginEnabled = r.labLoginEnabled;
+  else if (typeof r.bruteLoginDefault === "boolean") out.labLoginEnabled = r.bruteLoginDefault;
+  if (typeof r.labLoginCreds === "string") out.labLoginCreds = r.labLoginCreds.slice(0, 20000);
+  if (typeof r.labLoginUrl === "string") out.labLoginUrl = r.labLoginUrl.trim().slice(0, 400);
+  if (typeof r.labLoginUserField === "string" && r.labLoginUserField.trim()) {
+    out.labLoginUserField = r.labLoginUserField.trim().slice(0, 80);
+  }
+  if (typeof r.labLoginPassField === "string" && r.labLoginPassField.trim()) {
+    out.labLoginPassField = r.labLoginPassField.trim().slice(0, 80);
+  }
   if (typeof r.rememberTarget === "boolean") out.rememberTarget = r.rememberTarget;
   if (r.resultView === "both" || r.resultView === "summary" || r.resultView === "raw") {
     out.resultView = r.resultView;

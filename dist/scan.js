@@ -186,11 +186,15 @@ function buildSummary(r, t, f) {
             s.push(`Subdomain check: ${f.subsTried} common names tested, none exist.`);
         }
     }
+    if (f.subFollowChecked > 0)
+        s.push(`Follow-up: ${f.subFollowChecked} discovered subdomain(s) answered on the web.`);
     if (f.pathTried > 0) {
         s.push(f.pathInteresting > 0
             ? `Path check: ${f.pathInteresting} interesting paths found (of ${f.pathTried}).`
             : `Path check: nothing sensitive found (${f.pathTried} paths tried).`);
     }
+    if (f.loginFormUrl)
+        s.push(`Login form discovered at ${f.loginFormUrl}.`);
     if (f.loginFound)
         s.push(`Login check: weak credentials work (${f.loginFound}). Change them now.`);
     else if (f.loginTried > 0)
@@ -212,6 +216,7 @@ async function runScan(opts, r, step) {
         ips: [], cname: null, geoSentence: null, checkedPorts: 0, openPorts: [],
         httpFinalUrl: null, httpStatus: 0, subsFound: null, subsTried: 0, wildcard: false,
         pathInteresting: 0, pathTried: 0, loginFound: null, loginTried: 0,
+        subFollowChecked: 0, loginFormUrl: null,
     };
     // ---- 1. DNS ----
     step("DNS records");
@@ -328,20 +333,9 @@ async function runScan(opts, r, step) {
             facts.httpStatus = out.status;
         }
         if (opts.effort >= 2 && out) {
-            for (const p of ["/.git/HEAD", "/.env"]) {
-                try {
-                    const res = await fetch(baseUrl + p, { redirect: "manual", headers: { "user-agent": "LabScope/1.0" } });
-                    try {
-                        await res.body?.cancel();
-                    }
-                    catch { /* ignore */ }
-                    if (res.status === 200)
-                        r.fail("Exposure", `Exposed: ${p}`, "sensitive file reachable (HTTP 200)");
-                    else
-                        r.info("Exposure", `${p} -> ${res.status}`, "");
-                }
-                catch { /* ignore */ }
-            }
+            step("exposure + smart follow-up probes");
+            await httpx.exposureProbes(r, baseUrl);
+            await httpx.smartProbes(r, baseUrl);
         }
     }
     else {
@@ -369,6 +363,15 @@ async function runScan(opts, r, step) {
                 for (const s of subs.found)
                     r.info("Brute force", `Subdomain ${s.host}`, s.ips.join(", "));
                 r.info("Brute force", "Subdomain brute done", `${subs.found.length} found of ${subs.tried} tried`);
+                if (subs.found.length && !subs.wildcard) {
+                    step(`follow-up: probing ${Math.min(subs.found.length, 20)} discovered subdomains`);
+                    const follow = await brute.followUpSubdomains(subs.found.map((x) => x.host));
+                    facts.subFollowChecked = follow.length;
+                    for (const fup of follow) {
+                        r.info("Brute force", `Subdomain web check ${fup.host}`, `${fup.url} -> ${fup.status}${fup.title ? ` · ${fup.title}` : ""}${fup.server ? ` · server: ${fup.server}` : ""}`);
+                    }
+                    r.info("Brute force", "Subdomain follow-up done", `${follow.length} responded`);
+                }
             }
             else {
                 r.info("Brute force", "Subdomain brute skipped", "target is an IP literal");
@@ -381,25 +384,42 @@ async function runScan(opts, r, step) {
                 const paths = await brute.brutePaths(baseUrl, wordlists_1.PATHS_BIG, 15);
                 facts.pathInteresting = paths.hits.length;
                 facts.pathTried = paths.tried;
-                for (const h of paths.hits) {
-                    const sensitive = brute.SENSITIVE_PATH_HINTS.some((s) => h.path.toLowerCase().includes(s));
+                step("verifying interesting paths (content check)");
+                const verified = await brute.verifyPaths(baseUrl, paths.hits);
+                for (const h of verified) {
+                    const sensitive = brute.SENSITIVE_PATH_HINTS.some((s) => h.path.toLowerCase().includes(s)) || !!h.note;
                     const title = `Path ${h.path} -> ${h.status}`;
                     if (sensitive && h.status === 200)
-                        r.fail("Brute force", title, "sensitive path exposed");
+                        r.fail("Brute force", title, h.note || "sensitive path exposed");
                     else if (h.status === 200)
-                        r.info("Brute force", title, h.len >= 0 ? `${h.len} bytes` : "");
+                        r.info("Brute force", title, [h.len >= 0 ? `${h.len} bytes` : "", h.note].filter(Boolean).join(" · "));
                     else
                         r.info("Brute force", title, "");
                 }
                 r.info("Brute force", "Path brute done", `${paths.hits.length} interesting of ${paths.tried} tried (${paths.suppressed} soft-404 suppressed)`);
             }
             if (opts.bruteLogin) {
-                step("login brute force (bounded, throttled)");
-                const loginUrl = opts.loginUrl ?? (baseUrl ? `${baseUrl}/login` : null);
+                step("login brute force: discovering login form");
+                let loginUrl = opts.loginUrl ?? null;
+                let userField = opts.userField;
+                let passField = opts.passField;
+                if (baseUrl) {
+                    const discovered = await brute.discoverLoginForm(baseUrl, loginUrl, wordlists_1.LOGIN_PATHS);
+                    if (discovered) {
+                        loginUrl = discovered.url;
+                        userField = discovered.userField;
+                        passField = discovered.passField;
+                        facts.loginFormUrl = discovered.url;
+                        r.info("Brute force", "Login form found", `${discovered.url} (fields ${userField} / ${passField})`);
+                    }
+                }
+                if (!loginUrl)
+                    loginUrl = baseUrl ? `${baseUrl}/login` : null;
                 if (!loginUrl) {
-                    r.warn("Brute force", "Login brute skipped", "no HTTP base URL — pass --login-url");
+                    r.warn("Brute force", "Login brute skipped", "no login form found and no HTTP base URL — pass --login-url");
                 }
                 else {
+                    step("login brute force (bounded, throttled)");
                     let pairs = wordlists_1.CREDS_DEFAULT;
                     if (opts.credsText) {
                         const parsed = parseCredsText(opts.credsText);
@@ -407,7 +427,7 @@ async function runScan(opts, r, step) {
                             pairs = parsed;
                     }
                     const res = await brute.bruteLogin(loginUrl, pairs, {
-                        maxAttempts: 120, delayMs: 250, userField: opts.userField, passField: opts.passField,
+                        maxAttempts: Math.min(250, Math.max(120, pairs.length)), delayMs: 250, userField, passField,
                     });
                     facts.loginTried = res.tried;
                     if (res.found) {
