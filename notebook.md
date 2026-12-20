@@ -5,6 +5,23 @@
 
 ---
 
+## 2026-12-20 — HOTFIX: whole UI was dead (one apostrophe), v16.1b
+
+**Symptom:** every control dead on the hosted page. **Root cause:** the v16.0 narrative
+reframe wrote `Attacker's view` inside a single-quoted JS string in the ui.ts HTML
+template; the template-literal escaping produced a raw `'` in the served inline script →
+SyntaxError → the ENTIRE <script> failed to parse → zero handlers bound. tsc cannot catch
+this (it never parses JS inside the template string).
+
+**Fix:** typographic apostrophe `Attacker’s` (U+2019) — no escape hazard in any context.
+**Verified:** extracted the served <script> → `node --check` clean → executed it against a
+stub DOM → init runs to the end, listeners bind. `/`, `/config`, `/payloads` all 200.
+UI on :8790 restarted with the fixed build.
+
+**LESSON (permanent):** after ANY edit to strings inside the ui.ts template, extract the
+served `<script>` block and `node --check` it — server-side tests and tsc will NOT catch
+client syntax errors. Also execute the script (stub DOM) before claiming the UI works.
+
 ## 2026-12-20 — Design pass: header collapse, compact cards, settings isolation (v16.1)
 
 ### What changed (this task)

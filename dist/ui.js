@@ -1254,7 +1254,7 @@ function aiCard(ev){
   html += '<p class="desc">Risk indication <b>' + score + "/100 \u00b7 " + grade + "</b> \u2014 automatic scoring from finding severity (" + fails.length + " critical, " + warnCount + " warnings).</p>";
   html += '<div class="linear riskbar" style="margin:12px 0 6px"><div class="riskfill" style="width:' + score + "%;background:" + gradeColor + '"></div></div>';
   if (ev.summary && ev.summary.length){
-    html += '<div class="lbl" style="margin-top:12px">Attacker\'s view (plain words)</div><ul class="ai-actions">';
+    html += '<div class="lbl" style="margin-top:12px">Attacker’s view (plain words)</div><ul class="ai-actions">';
     ev.summary.forEach(function(sm){ html += "<li>" + esc(sm) + "</li>"; });
     html += "</ul>";
   }
