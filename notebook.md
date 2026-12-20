@@ -158,3 +158,19 @@ Ethics copy ("Only scan systems you own…") unchanged. Human-in-the-loop = mode
 **Prior milestones:** v15.2 `6c9d46e` multi-target scanning → v16 `3c44f07` offensive
 narrative + attacks.ts + AutoHack → v16.1 (this pass) design: header collapse, compact cards,
 settings isolation.
+
+## 2026-12-20 v16.3b — deep debugging + smoke pass (pushed `b03c379`)
+- Full test suite 388/388 + tsc clean before and after fixes. Hard smoke matrix: all 20 routes (incl. history clear/serve/manifest/labx/redo-targets), config roundtrip 12/12 (old + new v16.3 keys, both ways), scope guard (out-of-scope target hard-blocked), single/multi/autoHack scans, 3-port custom scan (`--ports 22,80,18080`), malformed body 400s, apkbuild/llm-probe/proxy-test.
+- REAL BUG #1 (CLI, latent since v15.2): `--targets <file>` without a positional target printed usage + exit 2 — the usage guard ignored `targetsFile`. Fixed; also `+ args.target` stringified `undefined` into the scope string; typed the opts literal.
+- REAL BUG #2 (UI): the Tools card M/N-on count never updated after settings painted toggle `.on` classes (stale "0/27" on load until a click). Recounts on load now.
+- CLIENT-SIDE execution checks (beyond tsc/tests): served `<script>` node --check clean + stub-DOM boot clean; duplicate-ID audit of served page clean. Config reset to defaults after smoke mutation (seed #A33B3B + dark theme kept).
+- Verdict: CLI legs (`--ports`, `--ua`, `--delay`, `--targets` with `-N` per-target files, `--autohack-focused` banner) all work against live UI server.
+
+## 2026-12-20 GitHub profile + repo cleanup
+- Hid 12 repos (made private, reversible): awesome-mcp-servers, best-of-mcp-servers, Chinese-core, Fast-LLM-, effective-waddle, LLM-harness-, Flight-simulator-, Open-LLM-, Social--clone, Chinese-learning, Chess-backend, Chess-Myanmar-. Public surface now = labscan + arena-bridge-rust ("Rust bridge") only (6 repos were already private, untouched).
+- Profile filled in: name "San Hla Aung", bio (security tooling engineer / LabScope), location Mandalay. Created profile README repo sanhlaaung006-prog/sanhlaaung006-prog with professional intro, featured-projects table (LabScope + Arena Bridge Rust), stack, working principles.
+- labscan About: professional description + 14 topics (security, penetration-testing, vulnerability-scanner, typescript, ai, ...).
+- README: added "Statement" section (authorization-first, evidence-grounded, honest-about-limits mission) + authorized-use banner. Pinned repos must be set manually (GitHub API exposes no pins mutation) — user should pin LabScope + Arena Bridge Rust.
+
+## 2026-12-20 Final: workspace cleanup per user request
+- User chose: keep toolchains only — local labscan/ working copy deleted after full push (GitHub remains source of truth: https://github.com/sanhlaaung006-prog/labscan, HEAD 3a60767 on main). /tmp smoke artifacts + fixture test server cleaned up. To resume work: `git clone https://github.com/sanhlaaung006-prog/labscan.git && cd labscan && npm install && npm run build`.
